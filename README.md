@@ -578,8 +578,11 @@ Este emissor cobre o caso mais comum de prestação de serviços:
 Serviços de obra, de eventos e de fornecimento de mão de obra pedem dados que o emissor não envia. A lista completa
 está em [Conformidade do emissor](docs/conformidade.md).
 
-O governo muda o leiaute por meio de notas técnicas e costuma liberar as mudanças antes na produção restrita, que hoje
-já usa o leiaute da NT 009. Quando a produção mudar, o `src/dps.ts` precisa acompanhar. Duas mudanças previstas atingem
+O governo muda o leiaute por meio de notas técnicas e costuma liberar as mudanças antes na produção restrita, que desde
+dezembro de 2026 só aceita o leiaute 1.02 da NT 009 (a produção segue no 1.01). O emissor manda a versão certa para cada
+ambiente; quando a produção passar para o 1.02, basta trocar `LAYOUT_VERSION` em `src/dps.ts` e os XSDs de
+`schemas/production`. Se a produção restrita recusar com E1235 ("Falha no esquema XML"), o governo publicou um leiaute
+mais novo e o `src/dps.ts` precisa acompanhar. Duas mudanças previstas atingem
 o Simples Nacional: os campos novos da NT 009, que o emissor ainda não envia, e, em 1º/1/2027, o IBS e a CBS, que ele
 já monta quando os códigos estão configurados. Veja
 [o que muda em 2027](docs/quem-pode-usar.md#o-que-muda-em-2027).

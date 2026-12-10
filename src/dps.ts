@@ -125,7 +125,11 @@ export interface Replacement {
 }
 
 export const NFSE_NS = 'http://www.sped.fazenda.gov.br/nfse'
-const LAYOUT_VERSION = '1.01'
+/**
+ * Version of the layout each environment runs: production is on 1.01; produção restrita moved to 1.02 (NT 009,
+ * schemas of 8/12/2026). When production moves too, change it here and the 1.02 branches below apply to both.
+ */
+const LAYOUT_VERSION: Record<Environment, string> = { production: '1.01', restricted: '1.02' }
 const APP_VERSION = 'emissor-nfse-1'
 const TAX_ID_CNPJ = '2'
 
@@ -189,12 +193,13 @@ const takerXml = (taker: Taker): string => {
 }
 
 // Movement of goods (movTempBens) is always 1 = none, which forbids nDI and nRE (rule E0354).
-const foreignTradeXml = (exp: ServiceExport): string =>
+// Layout 1.02 dropped vServMoeda; its optional nFatura/vFatura are only for when an act requires them, so none is sent.
+const foreignTradeXml = (environment: Environment, exp: ServiceExport): string =>
   el('comExt', [
     el('mdPrestacao', exp.mode ?? '1'),
     el('vincPrest', exp.relationship ?? '0'),
     el('tpMoeda', exp.currency),
-    el('vServMoeda', centsToDecimal(exp.foreignValueCents)),
+    environment === 'production' ? el('vServMoeda', centsToDecimal(exp.foreignValueCents)) : '',
     el('mecAFComexP', exp.issuerSupport ?? '01'),
     el('mecAFComexT', exp.takerSupport ?? '01'),
     el('movTempBens', '1'),
@@ -217,9 +222,9 @@ const totalTaxXml = (issuer: Issuer): string => {
 }
 
 /**
- * The IBSCBS group. The two layouts differ: production (1.01) has finNFSe here and CST/cClassTrib inside gIBSCBS;
- * produção restrita (NT 009) moved finNFSe to infDPS and CST/cClassTrib straight into trib. The recipient is always
- * the taker (indDest = 0): the API has no separate recipient.
+ * The IBSCBS group. The two layouts differ: production (1.01) has finNFSe and indDest here and CST/cClassTrib inside
+ * gIBSCBS; produção restrita (1.02) moved finNFSe and indDest to infDPS and CST/cClassTrib straight into trib. The
+ * recipient is always the taker (indDest = 0): the API has no separate recipient.
  */
 const ibsCbsXml = (environment: Environment, ibsCbs: IbsCbs): string => {
   const classification = [el('CST', ibsCbs.cst), el('cClassTrib', ibsCbs.classCode)]
@@ -227,7 +232,7 @@ const ibsCbsXml = (environment: Environment, ibsCbs: IbsCbs): string => {
     environment === 'production' ? el('finNFSe', '0') : '',
     ibsCbs.personalUse === undefined ? '' : el('indFinal', ibsCbs.personalUse ? '1' : '0'),
     el('cIndOp', ibsCbs.operationCode),
-    el('indDest', '0'),
+    environment === 'production' ? el('indDest', '0') : '',
     el('valores', [el('trib', environment === 'production' ? [el('gIBSCBS', classification)] : classification)]),
   ])
 }
@@ -245,7 +250,7 @@ export const buildDps = (input: DpsInput): { id: string; xml: string } => {
     el('nDPS', String(input.number)),
     el('dCompet', input.competence),
     el('tpEmit', '1'),
-    // Produção restrita already runs the NT 009 layout (schema 1.02), which requires finNFSe here.
+    // Layout 1.02 (produção restrita) requires finNFSe here.
     input.environment === 'restricted' ? el('finNFSe', '0') : '',
     el('cLocEmi', issuer.cityCode),
     input.replaces
@@ -265,16 +270,18 @@ export const buildDps = (input: DpsInput): { id: string; xml: string } => {
       ]),
     ]),
     input.taker ? takerXml(input.taker) : '',
+    // Layout 1.02 requires indDest on every DPS, right after the taker: the recipient is the taker (0).
+    input.environment === 'restricted' ? el('indDest', '0') : '',
     el('serv', [
       el('locPrest', [el('cLocPrestacao', issuer.cityCode)]),
-      // Production (1.01) has cNBS after the description; produção restrita (NT 009) moved it before.
+      // Production (1.01) has cNBS after the description; layout 1.02 moved it before.
       el(
         'cServ',
         input.environment === 'production'
           ? [el('cTribNac', input.serviceCode), el('xDescServ', description), opt('cNBS', input.nbsCode)]
           : [el('cTribNac', input.serviceCode), opt('cNBS', input.nbsCode), el('xDescServ', description)],
       ),
-      input.export ? foreignTradeXml(input.export) : '',
+      input.export ? foreignTradeXml(input.environment, input.export) : '',
     ]),
     el('valores', [
       el('vServPrest', [el('vServ', centsToDecimal(input.valueCents))]),
@@ -284,7 +291,7 @@ export const buildDps = (input: DpsInput): { id: string; xml: string } => {
   ].join('')
   return {
     id,
-    xml: `<?xml version="1.0" encoding="UTF-8"?><DPS xmlns="${NFSE_NS}" versao="${LAYOUT_VERSION}"><infDPS Id="${id}">${body}</infDPS></DPS>`,
+    xml: `<?xml version="1.0" encoding="UTF-8"?><DPS xmlns="${NFSE_NS}" versao="${LAYOUT_VERSION[input.environment]}"><infDPS Id="${id}">${body}</infDPS></DPS>`,
   }
 }
 
@@ -315,7 +322,7 @@ export const buildCancellation = (input: CancellationInput): string => {
       el('xMotivo', input.reason.trim().padEnd(15, '.').slice(0, 255)),
     ]),
   ].join('')
-  return `<?xml version="1.0" encoding="UTF-8"?><pedRegEvento xmlns="${NFSE_NS}" versao="${LAYOUT_VERSION}"><infPedReg Id="${id}">${body}</infPedReg></pedRegEvento>`
+  return `<?xml version="1.0" encoding="UTF-8"?><pedRegEvento xmlns="${NFSE_NS}" versao="${LAYOUT_VERSION[input.environment]}"><infPedReg Id="${id}">${body}</infPedReg></pedRegEvento>`
 }
 
 export const unescapeXml = (text: string): string =>
