@@ -242,6 +242,29 @@ Na primeira vez, ele cria o banco em `data/emissor-nfse.db`. Com a configuraçã
 sobe e diz o que falta. Confira com `GET /health?deep=1` (veja [Confira a instalação](#4-confira-a-instalação)), em
 `http://127.0.0.1:8787`.
 
+### Com Docker
+
+Se o servidor já tem Docker, o `compose.yaml` sobe tudo num container, sem instalar Node nem pnpm:
+
+```sh
+git clone <o seu repositório> emissor-nfse
+cd emissor-nfse
+cp .env.example .env            # preencha; o certificado vai em NFSE_CERT_FILE
+cp /caminho/do/certificado.pfx certificado.pfx
+sudo chown 1000 certificado.pfx && chmod 400 certificado.pfx
+docker compose up -d --build
+docker compose logs -f
+```
+
+O processo roda como usuário sem privilégios (`node`, uid 1000), que precisa conseguir ler o `.pfx`. O banco fica no
+volume `emissor-nfse_dados`, que sobrevive a `docker compose down` e a novas versões da imagem; `docker compose down -v`
+**apaga** o banco. O container volta sozinho depois de uma queda ou de um reboot (`restart: unless-stopped`).
+
+- **Backup**: `docker compose exec emissor-nfse node -e "new (require('node:sqlite').DatabaseSync)('/data/emissor-nfse.db').exec(\"VACUUM INTO '/data/backup.db'\")"`
+  e depois `docker compose cp emissor-nfse:/data/backup.db ./backup-$(date +%F).db`.
+- **Nova versão**: `git pull` e `docker compose up -d --build`.
+- **Novo certificado**: troque o arquivo e a senha no `.env` e rode `docker compose up -d --force-recreate`.
+
 ### Acesso pela rede
 
 Por padrão, a API só aceita chamadas da própria máquina (`HOST=127.0.0.1`). Se o seu sistema roda em outra máquina,
