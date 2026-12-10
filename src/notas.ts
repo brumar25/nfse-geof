@@ -167,6 +167,8 @@ export const createNotas = ({ repo, gov, config, now = () => new Date() }: { rep
     const merged: Partial<IbsCbs> = { ...config.ibsCbs, ...request.ibsCbs }
     const missing = (['operationCode', 'cst', 'classCode'] as const).filter((field) => !merged[field])
     if (missing.length) throw notaError(400, `ibsCbs: missing ${missing.join(', ')}; send it or set the IBSCBS_* vars`)
+    // Rule E0322: a DPS with IBS/CBS needs the NBS code of the service.
+    if (!request.nbsCode) throw notaError(400, 'nbsCode: required with IBS/CBS (the 9-digit NBS code of the service)')
     return merged as IbsCbs
   }
 

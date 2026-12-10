@@ -51,6 +51,9 @@ Depois de corrigir a causa, envie o mesmo pedido de novo, com o mesmo `id`.
 | E0207 | O CPF do tomador não existe no cadastro da Receita. | Corrija o `taker.taxId`. |
 | E0202 | O CNPJ do tomador é igual ao do prestador. | Uma empresa não emite nota para ela mesma. |
 | E0247 | O e-mail do tomador é inválido. | Corrija o `taker.email` ou envie o pedido sem ele. |
+| E0187 | O indicador de operação do IBS e da CBS exige o tomador; o `100301` (a maioria dos serviços) cobra no domicílio dele. | Envie o `taker`. Para nota sem tomador, use um indicador que não dependa do domicílio do cliente. |
+| E0322 | A DPS com IBS e CBS precisa do código NBS do serviço. | Envie o `nbsCode`. A API já recusa o pedido sem ele, com 400. |
+| E0239 | Com IBS e CBS devidos no domicílio do tomador, ele precisa de CPF ou CNPJ e endereço no Brasil. | Envie `taker.address`. |
 
 ## Exportação de serviço
 

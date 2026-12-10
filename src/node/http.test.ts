@@ -68,7 +68,7 @@ describe('own server', () => {
   })
 
   it('issues a nota with the IBSCBS group and links on the public address', async () => {
-    const response = await call('/v1/notas', { method: 'POST', body: JSON.stringify({ id: 'pedido-1', serviceCode: '080201', description: 'Curso', valueCents: 9700 }) })
+    const response = await call('/v1/notas', { method: 'POST', body: JSON.stringify({ id: 'pedido-1', serviceCode: '080201', nbsCode: '122051900', description: 'Curso', valueCents: 9700 }) })
     expect(response.status).toBe(200)
     const nota = (await response.json()) as { status: string; nfseNumber: string; links: { pdf: string } }
     expect(nota).toMatchObject({ status: 'issued', nfseNumber: '7' })

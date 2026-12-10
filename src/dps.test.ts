@@ -68,6 +68,16 @@ describe('buildDps', () => {
     expect(schemaErrors(xml, 'production', 'DPS_v1.01.xsd')).toBe('')
   })
 
+  // Rule E0239: with IBS/CBS due where the taker lives, the taker needs its address in Brazil.
+  it.each(['production', 'restricted'] as const)('writes the address of a taker in Brazil and passes the %s schema', (environment) => {
+    const address = { postalCode: '79002-000', cityCode: '5002704', street: 'Rua 14 de Julho', number: '100', complement: 'Sala 2', district: 'Centro' }
+    const { xml } = buildDps(input({ environment, taker: { taxId: '11.444.777/0001-61', name: 'Empresa', address, email: 'a@b.com' } }))
+    expect(xml).toContain(
+      '<toma><CNPJ>11444777000161</CNPJ><xNome>Empresa</xNome><end><endNac><cMun>5002704</cMun><CEP>79002000</CEP></endNac><xLgr>Rua 14 de Julho</xLgr><nro>100</nro><xCpl>Sala 2</xCpl><xBairro>Centro</xBairro></end><email>a@b.com</email></toma>',
+    )
+    expect(schemaErrors(xml, environment, 'DPS_v1.01.xsd')).toBe('')
+  })
+
   it('writes canonical XML: escaped text, no whitespace between tags, no self-closing tags', () => {
     const { xml } = buildDps(input())
     expect(xml).toContain('<xNome>Maria &amp; João &lt;Silva&gt;</xNome>')

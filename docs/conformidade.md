@@ -19,7 +19,7 @@ Esta página compara a DPS que o `src/dps.ts` monta com as regras de negócio do
 | `regTrib/opSimpNac` | `ISSUER_SIMPLES_OPTION`. | E0160 |
 | `regTrib/regApTribSN` | `ISSUER_SIMPLES_APURATION`, só para ME/EPP. | E0162 e E0166 |
 | `regTrib/regEspTrib` | `0`: nenhum regime especial. | E0174 e E0175 |
-| `toma` | CPF ou CNPJ, nome e e-mail, sem endereço. No exterior: NIF ou `cNaoNIF`, nome, endereço no exterior e e-mail. A nota também pode sair sem tomador. | E0188, E0190, E0202, E0207, E0223, E0233, E0234, E0242, E0246 e E0247 |
+| `toma` | CPF ou CNPJ, nome, endereço no Brasil (opcional) e e-mail. No exterior: NIF ou `cNaoNIF`, nome, endereço no exterior e e-mail. A nota também pode sair sem tomador. | E0188, E0190, E0202, E0207, E0223, E0233, E0234, E0239, E0242, E0246 e E0247 |
 | `serv/locPrest/cLocPrestacao` | Sempre o município do prestador. | E0302 |
 | `cServ/cTribNac` | O `serviceCode` do pedido. | E0310 e E0312 |
 | `cServ/cNBS` | O `nbsCode` do pedido, quando informado. | E0316 |
@@ -37,8 +37,8 @@ da Nota Técnica nº 009.
 
 ## Serviços cobertos
 
-O emissor informa sempre o município do prestador como local da prestação, sem endereço do tomador e sem os grupos de
-obra e de evento. Pela tabela de incidência do Anexo I, que tem 337 códigos nacionais, isso dá:
+O emissor informa sempre o município do prestador como local da prestação, sem os grupos de obra e de evento. O
+endereço do tomador vai na nota quando enviado, mas não muda o local da prestação. Pela tabela de incidência do Anexo I, que tem 337 códigos nacionais, isso dá:
 
 | Códigos | Onde o ISSQN é devido | Situação |
 |---|---|---|
