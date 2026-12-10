@@ -1,0 +1,27 @@
+# Servidor próprio com Docker. Preencha o .env (a partir do .env.example), coloque o certificado e rode
+# `docker compose up -d --build`. Veja "Servidor próprio" no README.
+services:
+  emissor-nfse:
+    build: .
+    image: emissor-nfse
+    env_file: .env
+    # Dentro do container, os caminhos e a porta são fixos; o .env cuida do resto.
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8787"
+      NFSE_DB_PATH: /data/emissor-nfse.db
+      NFSE_CERT_PATH: /run/secrets/certificado.pfx
+    volumes:
+      - dados:/data
+      # O .pfx do host, só leitura. Ele precisa poder ser lido pelo usuário 1000 (o "node" do container).
+      - ${NFSE_CERT_FILE:-./certificado.pfx}:/run/secrets/certificado.pfx:ro
+    ports:
+      # Por padrão, só a própria máquina chama a API; NFSE_BIND=0.0.0.0 abre para a rede (use HTTPS na frente).
+      - "${NFSE_BIND:-127.0.0.1}:${NFSE_PORT:-8787}:8787"
+    # Repassa o SIGTERM do `docker compose stop` e recolhe o processo filho.
+    init: true
+    restart: unless-stopped
+
+volumes:
+  # O banco: notas e numeração da DPS. Faça backup (veja o README).
+  dados:

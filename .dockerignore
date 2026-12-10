@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+data
+docs
+schemas
+.env
+.dev.vars
+.wrangler
+*.pfx
+*.p12
+*.pem
+*.key

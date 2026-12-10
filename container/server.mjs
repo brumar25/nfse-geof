@@ -7,7 +7,10 @@ import https from 'node:https'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { signXml } from './sign.mjs'
 
-const PORT = 8080
+// In the Cloudflare container: port 8080 on every interface. On your own server, src/node/main.ts runs it on
+// 127.0.0.1 only (GOV_HOST), so nothing outside the machine can ask it to sign with the certificate.
+const PORT = Number(process.env.GOV_PORT || 8080)
+const HOST = process.env.GOV_HOST || undefined
 const TIMEOUT_MS = 30_000
 
 // Secrets are capped at 5 kB, so the base64 .pfx arrives split into CERT_PFX_B64_1, _2, … in order.
@@ -135,4 +138,4 @@ http
       response.writeHead(error.status ?? 502, { 'content-type': 'application/json' }).end(JSON.stringify({ error: String(error.message ?? error) }))
     }
   })
-  .listen(PORT)
+  .listen(PORT, HOST)

@@ -1,7 +1,7 @@
 # Emissor de NFS-e Nacional
 
 Emissor de NFS-e que fala direto com a API do Sistema Nacional NFS-e, sem intermediários e sem custo por nota. Ele roda
-na sua conta da Cloudflare: o seu sistema envia os dados da venda e recebe a nota autorizada, com o XML, o PDF e links
+na sua conta da Cloudflare ou num [servidor próprio](#servidor-próprio) (Windows ou Linux, sem Docker): o seu sistema envia os dados da venda e recebe a nota autorizada, com o XML, o PDF e links
 prontos para mandar ao cliente.
 
 Ele foi feito para empresas do Simples Nacional (ME, EPP e MEI) que prestam serviços no próprio município, e já emite
@@ -200,6 +200,129 @@ Para emitir notas de verdade:
 3. Rode o `/health?deep=1` de novo.
 4. Emita a primeira nota de uma venda real e confira os dados na consulta pública (o link `links.lookup` da resposta)
    antes de ligar a emissão automática.
+
+## Servidor próprio
+
+Em vez da Cloudflare, o emissor pode rodar num servidor seu, Windows ou Linux, sem Docker e sem etapa de build. Um
+processo Node (`src/node/main.ts`) serve a mesma API, guarda as notas num arquivo SQLite e sobe o `container/server.mjs`
+como processo filho, que assina e fala com o governo e só escuta em `127.0.0.1`.
+
+```mermaid
+flowchart LR
+    sistema["Seu sistema"] -->|"POST /v1/notas"| api["Node: API e SQLite"]
+    api -->|"127.0.0.1"| gov["Processo filho: assina e envia"]
+    gov -->|"mTLS com o certificado A1"| governo["Sistema Nacional NFS-e"]
+```
+
+### Requisitos
+
+- **Node.js 22.13 ou mais recente** (recomendado o 24 LTS) e o **pnpm** (`corepack enable`).
+- O **`openssl`** no PATH, que lê o certificado. No Linux ele já vem; no Windows, vem com o Git for Windows
+  (`C:\Program Files\Git\usr\bin`) ou com uma instalação do OpenSSL.
+- Saída para a internet até `sefin.nfse.gov.br` e `adn.nfse.gov.br` (e os de `producaorestrita`, para testes), porta 443.
+
+### Instalação
+
+```sh
+git clone <o seu repositório> emissor-nfse
+cd emissor-nfse
+pnpm install --prod
+cp .env.example .env
+```
+
+Preencha o `.env`: os mesmos dados do emissor da [tabela de configuração](#1-configure-os-dados-do-emissor), o
+`API_TOKEN`, o caminho do certificado (`NFSE_CERT_PATH`) e a senha (`CERT_PASSWORD`). Deixe o `.pfx` fora da pasta do
+projeto, com acesso só para o usuário que roda o serviço. Depois:
+
+```sh
+pnpm start
+```
+
+Na primeira vez, ele cria o banco em `data/emissor-nfse.db`. Com a configuração incompleta ou sem `API_TOKEN`, ele não
+sobe e diz o que falta. Confira com `GET /health?deep=1` (veja [Confira a instalação](#4-confira-a-instalação)), em
+`http://127.0.0.1:8787`.
+
+### Com Docker
+
+Se o servidor já tem Docker, o `compose.yaml` sobe tudo num container, sem instalar Node nem pnpm:
+
+```sh
+git clone <o seu repositório> emissor-nfse
+cd emissor-nfse
+cp .env.example .env            # preencha; o certificado vai em NFSE_CERT_FILE
+cp /caminho/do/certificado.pfx certificado.pfx
+sudo chown 1000 certificado.pfx && chmod 400 certificado.pfx
+docker compose up -d --build
+docker compose logs -f
+```
+
+O processo roda como usuário sem privilégios (`node`, uid 1000), que precisa conseguir ler o `.pfx`. O banco fica no
+volume `emissor-nfse_dados`, que sobrevive a `docker compose down` e a novas versões da imagem; `docker compose down -v`
+**apaga** o banco. O container volta sozinho depois de uma queda ou de um reboot (`restart: unless-stopped`).
+
+- **Backup**: `docker compose exec emissor-nfse node -e "new (require('node:sqlite').DatabaseSync)('/data/emissor-nfse.db').exec(\"VACUUM INTO '/data/backup.db'\")"`
+  e depois `docker compose cp emissor-nfse:/data/backup.db ./backup-$(date +%F).db`.
+- **Nova versão**: `git pull` e `docker compose up -d --build`.
+- **Novo certificado**: troque o arquivo e a senha no `.env` e rode `docker compose up -d --force-recreate`.
+
+### Acesso pela rede
+
+Por padrão, a API só aceita chamadas da própria máquina (`HOST=127.0.0.1`). Se o seu sistema roda em outra máquina,
+use `HOST=0.0.0.0` e coloque na frente um proxy com HTTPS (IIS, nginx ou Caddy), porque o token viaja no cabeçalho.
+Preencha `NFSE_PUBLIC_URL` com o endereço que os clientes usam, para os links do PDF e do XML saírem certos.
+
+### Como serviço
+
+**Linux (systemd)**: crie `/etc/systemd/system/emissor-nfse.service` (troque o usuário e a pasta):
+
+```ini
+[Unit]
+Description=Emissor de NFS-e
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=nfse
+WorkingDirectory=/opt/emissor-nfse
+ExecStart=/usr/bin/env pnpm start
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+E ative com `sudo systemctl enable --now emissor-nfse`. Os logs ficam em `journalctl -u emissor-nfse`.
+
+**Windows**: com o [NSSM](https://nssm.cc/), num PowerShell como administrador (troque a pasta):
+
+```powershell
+nssm install EmissorNFSe (Get-Command node).Source "--env-file-if-exists=.env --experimental-strip-types --disable-warning=ExperimentalWarning src/node/main.ts"
+nssm set EmissorNFSe AppDirectory C:\emissor-nfse
+nssm set EmissorNFSe AppStdout C:\emissor-nfse\data\emissor.log
+nssm set EmissorNFSe AppStderr C:\emissor-nfse\data\emissor.log
+nssm start EmissorNFSe
+```
+
+Se o `openssl` não estiver no PATH do sistema, acrescente a pasta dele com
+`nssm set EmissorNFSe AppEnvironmentExtra PATH=C:\Program Files\Git\usr\bin;%PATH%`.
+
+### Backup
+
+O arquivo `data/emissor-nfse.db` guarda as notas e a numeração da DPS: perder o arquivo faz o emissor recomeçar a
+numeração (ele pula os números já usados, mas perde o histórico). Faça cópias diárias para outro lugar. Não copie só o
+`.db` com o serviço rodando: as gravações recentes ficam no arquivo `-wal` ao lado. Este comando gera uma cópia
+consistente, mesmo com o serviço no ar:
+
+```sh
+node -e "new (require('node:sqlite').DatabaseSync)('data/emissor-nfse.db').exec(\"VACUUM INTO 'backup-' || strftime('%Y%m%d') || '.db'\")"
+```
+
+### Certificado e atualizações
+
+- **Novo certificado**: troque o arquivo (ou o `NFSE_CERT_PATH`) e a senha no `.env` e reinicie o serviço.
+- **Nova versão do emissor**: `git pull`, `pnpm install --prod` e reinicie. As migrações do banco rodam sozinhas na
+  partida.
 
 ## Deploy pelo GitHub Actions
 

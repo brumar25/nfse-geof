@@ -1,5 +1,5 @@
-import { hosts, type Environment, type IbsCbs, type Issuer } from './dps'
-import { notaError, type Config } from './notas'
+import { hosts, type Environment, type IbsCbs, type Issuer } from './dps.ts'
+import { notaError, type Config } from './notas.ts'
 
 /** The `vars` of wrangler.jsonc that describe the issuer. */
 export type IssuerVars = Pick<
