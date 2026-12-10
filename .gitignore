@@ -2,6 +2,8 @@ node_modules
 .wrangler
 .dev.vars
 .env
+# The SQLite database of the own-server mode (src/node): the notas and the DPS counter. Back it up, never commit it.
+data/
 # Certificates and keys never go to the repository.
 *.pfx
 *.p12

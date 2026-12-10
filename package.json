@@ -16,7 +16,8 @@
     "certificate": "node --openssl-legacy-provider scripts/upload-certificate.mjs",
     "types": "wrangler types --env-file=.dev.vars.example --strict-vars=false",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "start": "node --env-file-if-exists=.env --experimental-strip-types --disable-warning=ExperimentalWarning src/node/main.ts"
   },
   "dependencies": {
     "@cloudflare/containers": "^0.3.7",

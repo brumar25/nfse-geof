@@ -1,4 +1,4 @@
-import type { Nota, Repo } from './notas'
+import type { Nota, Repo } from './notas.ts'
 
 const DPS_COUNTER = 'dps'
 

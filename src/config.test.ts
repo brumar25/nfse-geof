@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { configFrom, configProblems, configWarnings, type IssuerVars } from './config'
+import { configFrom, configProblems, configWarnings, type IssuerVars } from './config.ts'
 
 const vars = (overrides: Partial<IssuerVars> = {}): IssuerVars => ({
   NFSE_ENVIRONMENT: 'restricted',
