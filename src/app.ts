@@ -20,6 +20,23 @@ export interface GovFetcher {
 export interface Platform<E extends AppEnv> {
   repo: (env: E) => Repo
   govFetcher: (env: E) => Promise<GovFetcher>
+  /** Configuration by API (your own server only, `node/admin.ts`); without it /v1/config answers 501. */
+  admin?: Admin
+}
+
+/** The issuer vars the system that uses the emitter may change; environment and token stay in the .env. */
+export type EditableVar = Exclude<keyof IssuerVars, 'NFSE_ENVIRONMENT'>
+
+export interface Admin {
+  config: () => {
+    environment: string
+    vars: Record<EditableVar, string>
+    certificate: { notAfter: string; subject: string; cnpj: string | null } | null
+    problems: string[]
+  }
+  /** Saves and applies the vars, or returns what is wrong with them (nothing saved then). */
+  saveConfig: (patch: Partial<Record<EditableVar, string>>) => string[]
+  saveCertificate: (pfx: Buffer, password: string) => { notAfter: string; subject: string } | { error: string }
 }
 
 const NOTA_STATUSES: readonly NotaStatus[] = ['pending', 'unknown', 'issued', 'rejected', 'canceled', 'replaced']
@@ -124,6 +141,36 @@ export const createApp = <E extends AppEnv>(platform: Platform<E>): Hono<{ Bindi
     if (isNotaError(error)) return c.json({ error: error.message }, error.status as 404)
     console.error('nfse: unexpected error', error)
     return c.json({ error: 'internal error' }, 500)
+  })
+
+  const notOnThisPlatform = () => new Response(JSON.stringify({ error: 'configuration by API only on your own server; use the .env' }), { status: 501, headers: { 'content-type': 'application/json' } })
+
+  /** The issuer data and the certificate in use (never the password). */
+  app.get('/v1/config', (c) => (platform.admin ? c.json(platform.admin.config()) : notOnThisPlatform()))
+
+  /** { vars: { ISSUER_CNPJ: "…", … } } — only the keys sent change; 400 with `problems` if the result is invalid. */
+  app.put('/v1/config', async (c) => {
+    if (!platform.admin) return notOnThisPlatform()
+    const { vars } = ((await c.req.json().catch(() => null)) ?? {}) as { vars?: Record<string, unknown> }
+    if (!vars || typeof vars !== 'object') return c.json({ error: 'vars: an object' }, 400)
+    const editable = Object.keys(platform.admin.config().vars)
+    const patch: Record<string, string> = {}
+    for (const [name, value] of Object.entries(vars)) {
+      if (!editable.includes(name)) return c.json({ error: `vars.${name}: not editable here` }, 400)
+      if (typeof value !== 'string') return c.json({ error: `vars.${name}: a string` }, 400)
+      patch[name] = value.trim()
+    }
+    const problems = platform.admin.saveConfig(patch)
+    return problems.length ? c.json({ error: 'invalid configuration', problems }, 400) : c.json(platform.admin.config())
+  })
+
+  /** { pfxB64, password } — checks that it opens, is valid and is from the issuer's CNPJ, then starts using it. */
+  app.put('/v1/certificate', async (c) => {
+    if (!platform.admin) return notOnThisPlatform()
+    const { pfxB64, password } = ((await c.req.json().catch(() => null)) ?? {}) as { pfxB64?: unknown; password?: unknown }
+    if (typeof pfxB64 !== 'string' || !pfxB64 || typeof password !== 'string') return c.json({ error: 'pfxB64 and password: strings' }, 400)
+    const result = platform.admin.saveCertificate(Buffer.from(pfxB64, 'base64'), password)
+    return 'error' in result ? c.json(result, 400) : c.json(result)
   })
 
   /** Issues the nota, or returns the one already issued for `id`. */

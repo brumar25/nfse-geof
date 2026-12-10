@@ -542,6 +542,21 @@ o `limit` vai até 100 (o padrão é 50). Para a página seguinte, passe em `bef
 4. **422**: veja `errors`, corrija e envie de novo com o mesmo `id`.
 5. Se a venda for estornada, chame `POST /v1/notas/:id/cancel`.
 
+## Configurar pela API (servidor próprio)
+
+No modo servidor próprio, o sistema que usa o emissor pode mandar os dados do prestador e o certificado, sem editar o
+`.env`. Tudo exige o token. Fica gravado ao lado do banco (`config.json` e `certificado.pfx`, permissão 600) e vale
+mais que o `.env`. O ambiente (`NFSE_ENVIRONMENT`) e o token continuam só no `.env`.
+
+| Rota | O que faz |
+|---|---|
+| `GET /v1/config` | Dados do prestador, validade e titular do certificado (nunca a senha) e o que falta configurar. |
+| `PUT /v1/config` | `{ "vars": { "ISSUER_CNPJ": "…", "ISSUER_SIMPLES_OPTION": "2", … } }`: só as chaves enviadas mudam. Se o resultado for inválido, responde 400 com `problems` e não grava nada. |
+| `PUT /v1/certificate` | `{ "pfxB64": "…", "password": "…" }`: confere se abre, se está na validade e se é do CNPJ configurado, grava e passa a usar na hora. |
+
+Sem CNPJ no `.env`, o servidor sobe mesmo assim, e o `/health` mostra o que falta. Na Cloudflare essas rotas
+respondem 501: lá o certificado continua indo por `pnpm run certificate`.
+
 ## Renovar o certificado
 
 Antes do vencimento, rode `pnpm run certificate novo-certificado.pfx`. As chamadas seguintes já usam o certificado

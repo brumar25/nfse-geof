@@ -10,6 +10,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createApp, type AppEnv, type GovFetcher } from '../app.ts'
 import { configProblems } from '../config.ts'
+import { createAdmin } from './admin.ts'
 import { toNodeHandler } from './http.ts'
 import { createSqliteRepo, migrate, openDatabase } from './sqlite.ts'
 
@@ -38,24 +39,32 @@ const env: AppEnv = {
 }
 
 if (env.API_TOKEN.length < 32) fail('defina API_TOKEN com pelo menos 32 caracteres (veja .env.example).')
-const problems = configProblems(env)
-if (problems.length) fail(`corrija a configuração: ${problems.join('; ')}`)
 
 const port = Number(read('PORT', '8787'))
 const host = read('HOST', '127.0.0.1')
 const govPort = Number(read('GOV_PORT', '8788'))
 
-const db = openDatabase(fromRoot(read('NFSE_DB_PATH', 'data/emissor-nfse.db')))
+const dbPath = fromRoot(read('NFSE_DB_PATH', 'data/emissor-nfse.db'))
+const db = openDatabase(dbPath)
 const applied = migrate(db, join(ROOT, 'migrations'))
 if (applied.length) console.log(`nfse: migrações aplicadas: ${applied.join(', ')}`)
 const repo = createSqliteRepo(db)
 
+let govProcess: ChildProcess | undefined
+// What was saved by PUT /v1/config and /v1/certificate (next to the database) wins over the .env.
+const admin = createAdmin(dirname(dbPath), env, () => govProcess?.kill(), () => (read('NFSE_CERT_PATH') ? fromRoot(read('NFSE_CERT_PATH')) : undefined))
+Object.assign(env, admin.saved.vars)
+// Not fatal: the data can still come by PUT /v1/config, and /health shows what is missing.
+const problems = configProblems(env)
+if (problems.length) console.error(`nfse: configuração incompleta: ${problems.join('; ')}`)
+
 /** The .pfx in base64, as `container/server.mjs` expects it; without it the API starts and /health says what is missing. */
 const certificateEnv = (): Record<string, string> => {
-  const path = read('NFSE_CERT_PATH')
+  const path = admin.certificatePath()
   if (!path) return {}
   try {
-    return { CERT_PFX_B64_1: readFileSync(fromRoot(path)).toString('base64') }
+    const password = admin.saved.certPassword ?? read('CERT_PASSWORD')
+    return { CERT_PFX_B64_1: readFileSync(path).toString('base64'), CERT_PASSWORD: password }
   } catch (error) {
     console.error(`nfse: não foi possível ler o certificado ${path}: ${(error as Error).message}`)
     return {}
@@ -63,7 +72,6 @@ const certificateEnv = (): Record<string, string> => {
 }
 
 let stopping = false
-let govProcess: ChildProcess | undefined
 
 /** Starts the process that signs and talks to the government; it comes back up if it stops. */
 const startGov = (): void => {
@@ -73,8 +81,8 @@ const startGov = (): void => {
   })
   govProcess.on('exit', (code, signal) => {
     if (stopping) return
-    console.error(`nfse: o processo do governo parou (${signal ?? code}); reiniciando em 2 s`)
-    setTimeout(startGov, 2000)
+    console.error(`nfse: o processo do governo parou (${signal ?? code}); reiniciando`)
+    setTimeout(startGov, signal === 'SIGTERM' ? 0 : 2000) // SIGTERM: a new certificate, come back at once
   })
 }
 
@@ -99,7 +107,7 @@ const waitForGov = async (): Promise<void> => {
 startGov()
 await waitForGov()
 
-const app = createApp<AppEnv>({ repo: () => repo, govFetcher: async () => gov })
+const app = createApp<AppEnv>({ repo: () => repo, govFetcher: async () => gov, admin })
 const server = createServer(toNodeHandler((request) => app.fetch(request, env), read('NFSE_PUBLIC_URL') || undefined))
 server.listen(port, host, () => console.log(`nfse: API em http://${host}:${port} (ambiente ${env.NFSE_ENVIRONMENT})`))
 
