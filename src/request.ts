@@ -1,12 +1,24 @@
-import type { IbsCbs, ServiceExport, Taker } from './dps.ts'
+import type { IbsCbs, NationalAddress, ServiceExport, Taker } from './dps.ts'
 import type { IssueRequest, ReplaceRequest } from './notas.ts'
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max
 
 const COUNTRY = /^[A-Z]{2}$/
 
+const parseNationalAddress = (address: unknown): NationalAddress | string => {
+  const { postalCode, cityCode, street, number, complement, district } = (address ?? {}) as Record<string, unknown>
+  const cep = typeof postalCode === 'string' ? postalCode.replace(/\D/g, '') : ''
+  if (cep.length !== 8) return 'taker.address.postalCode: the CEP, 8 digits'
+  if (typeof cityCode !== 'string' || !/^\d{7}$/.test(cityCode)) return 'taker.address.cityCode: the 7-digit IBGE code of the city'
+  if (!isText(street, 255)) return 'taker.address.street: up to 255 characters'
+  if (!isText(number, 60)) return 'taker.address.number: up to 60 characters'
+  if (complement !== undefined && !isText(complement, 156)) return 'taker.address.complement: up to 156 characters'
+  if (!isText(district, 60)) return 'taker.address.district: up to 60 characters'
+  return { postalCode: cep, cityCode, street, number, ...(complement ? { complement: complement as string } : {}), district }
+}
+
 const parseTaker = (taker: unknown): Taker | string => {
-  const { taxId, abroad, name, phone, email } = (taker ?? {}) as Record<string, unknown>
+  const { taxId, address: nationalAddress, abroad, name, phone, email } = (taker ?? {}) as Record<string, unknown>
   if (typeof name !== 'string' || !name.trim()) return 'taker.name: required'
   const phoneDigits = typeof phone === 'string' ? phone.replace(/\D/g, '') : ''
   if (phone !== undefined && !/^\d{6,20}$/.test(phoneDigits)) return 'taker.phone: 6 to 20 digits'
@@ -15,9 +27,12 @@ const parseTaker = (taker: unknown): Taker | string => {
   if (abroad === undefined) {
     const taxDigits = typeof taxId === 'string' ? taxId.replace(/\D/g, '') : ''
     if (taxDigits.length !== 11 && taxDigits.length !== 14) return 'taker.taxId: a CPF or CNPJ (or taker.abroad for a taker outside Brazil)'
-    return { taxId: taxDigits, ...contact }
+    if (nationalAddress === undefined) return { taxId: taxDigits, ...contact }
+    const parsed = parseNationalAddress(nationalAddress)
+    return typeof parsed === 'string' ? parsed : { taxId: taxDigits, address: parsed, ...contact }
   }
   if (taxId !== undefined) return 'taker: taxId or abroad, not both'
+  if (nationalAddress !== undefined) return 'taker.address: only for a taker in Brazil; abroad has its own address'
   const { nif, noNifReason, address } = (abroad ?? {}) as Record<string, unknown>
   if ((nif === undefined) === (noNifReason === undefined)) return 'taker.abroad: nif or noNifReason, one of the two'
   if (nif !== undefined && !isText(nif, 40)) return 'taker.abroad.nif: up to 40 characters'

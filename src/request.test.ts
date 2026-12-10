@@ -25,6 +25,23 @@ describe('parseIssueRequest', () => {
     expect(parseIssueRequest({ ...base, taker: { taxId: '123.456.789-09', name: 'Maria' } })).toMatchObject({ taker: { taxId: '12345678909', name: 'Maria' } })
   })
 
+  it('accepts the address of a taker in Brazil, keeping only the CEP digits', () => {
+    const address = { postalCode: '79002-000', cityCode: '5002704', street: 'Rua 14 de Julho', number: 'S/N', district: 'Centro' }
+    expect(parseIssueRequest({ ...base, taker: { taxId: '11444777000161', name: 'Empresa', address } })).toMatchObject({
+      taker: { taxId: '11444777000161', name: 'Empresa', address: { ...address, postalCode: '79002000' } },
+    })
+  })
+
+  it('refuses an incomplete address in Brazil, and one given with a taker abroad', () => {
+    const address = { postalCode: '79002000', cityCode: '5002704', street: 'Rua 14 de Julho', number: '100', district: 'Centro' }
+    const taker = (changes: object) => ({ ...base, taker: { taxId: '11444777000161', name: 'Empresa', address: { ...address, ...changes } } })
+    expect(parseIssueRequest(taker({ postalCode: '7900200' }))).toMatch(/^taker\.address\.postalCode/)
+    expect(parseIssueRequest(taker({ cityCode: '500270' }))).toMatch(/^taker\.address\.cityCode/)
+    expect(parseIssueRequest(taker({ street: ' ' }))).toMatch(/^taker\.address\.street/)
+    expect(parseIssueRequest(taker({ district: undefined }))).toMatch(/^taker\.address\.district/)
+    expect(parseIssueRequest({ ...base, taker: { name: 'Acme', address, abroad: { noNifReason: '2' } }, export: exportInfo })).toMatch(/^taker\.address:/)
+  })
+
   it('accepts an export to a taker abroad, upper-casing the countries', () => {
     const request = parseIssueRequest({ ...base, taker: { name: 'Acme', abroad: { nif: '12-3456789', address } }, export: exportInfo })
     expect(request).toEqual({
