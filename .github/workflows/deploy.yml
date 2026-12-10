@@ -1,0 +1,99 @@
+# Publica o emissor na Cloudflare a partir do GitHub, sem Docker na sua máquina: o runner do GitHub monta a imagem
+# do container. Roda só quando você pede (Actions → deploy → Run workflow).
+#
+# O repositório é público, e os logs também: os dados que identificam a empresa vão em secrets, que o GitHub
+# esconde nos logs. Os demais valores vão em variáveis, que aparecem no log do deploy. Veja "Deploy pelo GitHub
+# Actions" no README.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      certificate:
+        description: Enviar também o certificado A1 (secrets NFSE_CERT_PFX_B64 e NFSE_CERT_PASSWORD)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Um deploy por vez; um novo espera o anterior terminar.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Secrets: identificam a empresa ou protegem a API.
+      ISSUER_CNPJ: ${{ secrets.NFSE_ISSUER_CNPJ }}
+      ISSUER_MUNICIPAL_SUBSCRIPTION: ${{ secrets.NFSE_ISSUER_MUNICIPAL_SUBSCRIPTION }}
+      NFSE_API_TOKEN: ${{ secrets.NFSE_API_TOKEN }}
+      # Variáveis: o resto da configuração do wrangler.jsonc.
+      NFSE_ENVIRONMENT: ${{ vars.NFSE_ENVIRONMENT || 'restricted' }}
+      ISSUER_CITY_CODE: ${{ vars.NFSE_ISSUER_CITY_CODE }}
+      ISSUER_SIMPLES_OPTION: ${{ vars.NFSE_ISSUER_SIMPLES_OPTION }}
+      ISSUER_SIMPLES_APURATION: ${{ vars.NFSE_ISSUER_SIMPLES_APURATION }}
+      ISSUER_SIMPLES_TOTAL_TAX_PERCENT: ${{ vars.NFSE_ISSUER_SIMPLES_TOTAL_TAX_PERCENT }}
+      DPS_SERIES: ${{ vars.NFSE_DPS_SERIES }}
+      IBSCBS_OPERATION_CODE: ${{ vars.NFSE_IBSCBS_OPERATION_CODE }}
+      IBSCBS_CST: ${{ vars.NFSE_IBSCBS_CST }}
+      IBSCBS_CLASS_CODE: ${{ vars.NFSE_IBSCBS_CLASS_CODE }}
+    steps:
+      - name: Confere a configuração
+        run: |
+          missing=()
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ISSUER_CNPJ NFSE_API_TOKEN ISSUER_CITY_CODE ISSUER_SIMPLES_OPTION; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Faltam secrets ou variáveis do repositório: ${missing[*]}. Veja \"Deploy pelo GitHub Actions\" no README."
+            exit 1
+          fi
+          echo "Ambiente: $NFSE_ENVIRONMENT"
+
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Os valores substituem os "vars" vazios do wrangler.jsonc; os vazios aqui ficam com o padrão de lá.
+      # O API_TOKEN sobe como secret do Worker junto com a nova versão.
+      - name: Deploy
+        run: |
+          args=()
+          for name in NFSE_ENVIRONMENT ISSUER_CNPJ ISSUER_CITY_CODE ISSUER_MUNICIPAL_SUBSCRIPTION ISSUER_SIMPLES_OPTION \
+            ISSUER_SIMPLES_APURATION ISSUER_SIMPLES_TOTAL_TAX_PERCENT DPS_SERIES IBSCBS_OPERATION_CODE IBSCBS_CST IBSCBS_CLASS_CODE; do
+            if [ -n "${!name}" ]; then args+=(--var "$name:${!name}"); fi
+          done
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/secrets.json"' EXIT
+          node -e 'process.stdout.write(JSON.stringify({ API_TOKEN: process.env.NFSE_API_TOKEN }))' > "$RUNNER_TEMP/secrets.json"
+          pnpm wrangler deploy "${args[@]}" --secrets-file "$RUNNER_TEMP/secrets.json"
+
+      - name: Cria ou atualiza as tabelas
+        run: pnpm run migrate
+
+      # A saída do script mostra o titular do certificado; vai para /dev/null para não aparecer no log público.
+      # Os erros (senha errada, certificado vencido) continuam aparecendo.
+      - name: Envia o certificado A1
+        if: inputs.certificate
+        env:
+          CERT_PFX_B64: ${{ secrets.NFSE_CERT_PFX_B64 }}
+          CERT_PASSWORD: ${{ secrets.NFSE_CERT_PASSWORD }}
+        run: |
+          if [ -z "$CERT_PFX_B64" ] || [ -z "$CERT_PASSWORD" ]; then
+            echo "::error::Faltam os secrets NFSE_CERT_PFX_B64 e NFSE_CERT_PASSWORD."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$CERT_PFX_B64" | base64 -d > "$RUNNER_TEMP/certificado.pfx"
+          trap 'rm -f "$RUNNER_TEMP/certificado.pfx"' EXIT
+          pnpm run certificate "$RUNNER_TEMP/certificado.pfx" > /dev/null
+          echo "Certificado enviado. Confira a validade em GET /health (container.certNotAfter)."
