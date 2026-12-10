@@ -201,6 +201,64 @@ Para emitir notas de verdade:
 4. Emita a primeira nota de uma venda real e confira os dados na consulta pública (o link `links.lookup` da resposta)
    antes de ligar a emissão automática.
 
+## Deploy pelo GitHub Actions
+
+Sem Docker na sua máquina, o deploy pode rodar no GitHub: o workflow `deploy` (`.github/workflows/deploy.yml`) monta a
+imagem do container, publica o Worker, cria as tabelas e, se você pedir, envia o certificado. Ele só roda quando você
+manda.
+
+### 1. Crie o token da Cloudflare
+
+No painel da Cloudflare, em **My Profile → API Tokens → Create Token**, parta do modelo **Edit Cloudflare Workers** e
+acrescente as permissões de conta **D1: Edit** e **Containers: Edit**. Anote também o **Account ID** (aparece na página
+inicial da conta, em Workers & Pages).
+
+### 2. Cadastre os secrets e as variáveis no GitHub
+
+Em **Settings → Secrets and variables → Actions**, ou com o `gh` na pasta do repositório. O `gh secret set` pede o
+valor sem mostrá-lo na tela.
+
+Num repositório público, os logs das execuções também são públicos. Por isso, o que identifica a empresa ou dá acesso
+vai em **secrets**, que o GitHub esconde nos logs. As **variáveis** aparecem no log do deploy.
+
+| Secret | O que é |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | O token do passo 1. |
+| `CLOUDFLARE_ACCOUNT_ID` | O Account ID da Cloudflare. |
+| `NFSE_ISSUER_CNPJ` | O CNPJ do prestador, só os dígitos. |
+| `NFSE_ISSUER_MUNICIPAL_SUBSCRIPTION` | A inscrição municipal, só se a empresa estiver no CNC (veja a tabela de configuração). |
+| `NFSE_API_TOKEN` | O token que os seus sistemas usam para chamar a API (veja o passo 3 da instalação para gerar um). |
+| `NFSE_CERT_PFX_B64` | O arquivo `.pfx` em base64. Só para enviar o certificado. |
+| `NFSE_CERT_PASSWORD` | A senha do certificado. Só para enviar o certificado. |
+
+| Variável | Vira |
+|---|---|
+| `NFSE_ENVIRONMENT` | `NFSE_ENVIRONMENT`. Sem ela, vale `restricted`. |
+| `NFSE_ISSUER_CITY_CODE` | `ISSUER_CITY_CODE` |
+| `NFSE_ISSUER_SIMPLES_OPTION` | `ISSUER_SIMPLES_OPTION` |
+| `NFSE_ISSUER_SIMPLES_APURATION` | `ISSUER_SIMPLES_APURATION` (sem ela, vale `1`) |
+| `NFSE_ISSUER_SIMPLES_TOTAL_TAX_PERCENT` | `ISSUER_SIMPLES_TOTAL_TAX_PERCENT` |
+| `NFSE_DPS_SERIES` | `DPS_SERIES` (sem ela, vale `1`) |
+| `NFSE_IBSCBS_OPERATION_CODE`, `NFSE_IBSCBS_CST`, `NFSE_IBSCBS_CLASS_CODE` | Os códigos `IBSCBS_*` |
+
+No Windows, o certificado vai assim (troque o caminho), e a senha o `gh` pede em seguida:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\caminho\certificado.pfx')) | gh secret set NFSE_CERT_PFX_B64
+gh secret set NFSE_CERT_PASSWORD
+```
+
+As variáveis vão com `gh variable set`, por exemplo `gh variable set NFSE_ISSUER_CITY_CODE --body 3550308`.
+
+### 3. Rode o deploy
+
+Em **Actions → deploy → Run workflow**. Na primeira vez, marque **Enviar também o certificado A1**; depois, só ao
+trocar o certificado. Enviado o certificado, você pode apagar os secrets `NFSE_CERT_PFX_B64` e `NFSE_CERT_PASSWORD` do
+GitHub: ele fica guardado nos secrets do Worker.
+
+O log do passo **Deploy** mostra o endereço da API (`https://emissor-nfse.<seu-subdominio>.workers.dev`). A partir daí,
+siga em [Confira a instalação](#4-confira-a-instalação).
+
 ## API
 
 Todas as rotas pedem o cabeçalho `Authorization: Bearer <API_TOKEN>`, menos os links públicos das notas.
