@@ -31,8 +31,12 @@ const input = (overrides: Partial<DpsInput> = {}): DpsInput => ({
 
 const dir = mkdtempSync(join(tmpdir(), 'nfse-xsd-'))
 
-/** Validates `xml` against the official schema of the environment; returns xmllint's complaint, if any. */
-const schemaErrors = (xml: string, environment: Environment, schema: string): string => {
+/**
+ * Validates `xml` against the official schema of the environment; returns xmllint's complaint, if any. `schema` is
+ * named as in production (v1.01); produção restrita runs layout 1.02, whose files end in v1.02.
+ */
+const schemaErrors = (xml: string, environment: Environment, productionSchema: string): string => {
+  const schema = environment === 'restricted' ? productionSchema.replace('_v1.01.', '_v1.02.') : productionSchema
   const file = join(dir, `${Math.random()}.xml`)
   writeFileSync(file, xml)
   try {
@@ -134,6 +138,10 @@ describe('buildDps', () => {
       expect(custom).toContain('<comExt><mdPrestacao>2</mdPrestacao><vincPrest>1</vincPrest><tpMoeda>978</tpMoeda><vServMoeda>0.05</vServMoeda><mecAFComexP>02</mecAFComexP><mecAFComexT>24</mecAFComexT><movTempBens>1</movTempBens><mdic>1</mdic></comExt>')
     })
 
+    it('leaves vServMoeda out in produção restrita (layout 1.02 dropped it)', () => {
+      expect(buildDps(exported({ environment: 'restricted' })).xml).toContain('<tpMoeda>220</tpMoeda><mecAFComexP>01</mecAFComexP>')
+    })
+
     // Rules E0580, E0590, E0602: export of services, the result country, no retention and no rate.
     it('states the export with the result country', () => {
       expect(buildDps(exported()).xml).toContain('<tribMun><tribISSQN>3</tribISSQN><cPaisResult>US</cPaisResult><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>6.00</pTotTribSN></totTrib>')
@@ -176,10 +184,11 @@ describe('buildDps', () => {
       )
     })
 
-    it('follows the NT 009 layout in produção restrita: finNFSe in infDPS and the codes straight in trib', () => {
+    it('follows layout 1.02 in produção restrita: finNFSe and indDest in infDPS, the codes straight in trib', () => {
       const { xml } = buildDps(input({ environment: 'restricted', ibsCbs }))
-      expect(xml).toContain('</valores><IBSCBS><cIndOp>100301</cIndOp><indDest>0</indDest><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS>')
+      expect(xml).toContain('</valores><IBSCBS><cIndOp>100301</cIndOp><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS>')
       expect(xml.match(/<finNFSe>/g)).toHaveLength(1)
+      expect(xml.match(/<indDest>/g)).toHaveLength(1)
     })
 
     it('states personal use only when given', () => {
@@ -191,6 +200,17 @@ describe('buildDps', () => {
     it('leaves the group out without the codes', () => {
       expect(buildDps(input()).xml).not.toContain('IBSCBS')
     })
+  })
+
+  it('states the layout version of each environment', () => {
+    expect(buildDps(input()).xml).toContain('versao="1.01"')
+    expect(buildDps(input({ environment: 'restricted' })).xml).toContain('versao="1.02"')
+  })
+
+  it('puts indDest after the taker in produção restrita, with or without IBSCBS', () => {
+    expect(buildDps(input({ environment: 'restricted' })).xml).toMatch(/<\/toma><indDest>0<\/indDest><serv>/)
+    expect(buildDps(input({ environment: 'restricted', taker: undefined })).xml).toMatch(/<\/prest><indDest>0<\/indDest><serv>/)
+    expect(buildDps(input()).xml).not.toContain('indDest')
   })
 
   it('formats money and Brasília time', () => {

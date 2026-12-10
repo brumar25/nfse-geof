@@ -112,7 +112,7 @@ Pontos em que o emissor diverge das regras, encontrados na pesquisa de 13/11/202
 |---|---|---|
 | Leiaute da Nota Técnica nº 009 na produção | "Nas próximas semanas", segundo as perguntas frequentes de 6/11/2026. | A produção passa a pedir o que a produção restrita já pede. O emissor já monta as duas formas, escolhidas por `NFSE_ENVIRONMENT`: quando a produção mudar, o `src/dps.ts` precisa enviar a ela a forma nova. |
 | Campos `regApIBSCBSSN` e `cAtvSN` obrigatórios para ME/EPP | Sem data. As regras estão no Anexo VI da Nota Técnica nº 009, ainda sem código de erro. | O emissor não envia esses campos. Quando as regras entrarem, as notas de ME/EPP seriam recusadas. |
-| IBS e CBS para os optantes pelo Simples Nacional | 1º/1/2027. | O emissor monta o grupo `IBSCBS` com os códigos das variáveis `IBSCBS_*` ou do pedido (`ibsCbs`), nas duas formas do leiaute: na produção (1.01), `finNFSe` dentro do grupo e `CST`/`cClassTrib` em `gIBSCBS`; na produção restrita (NT 009), `finNFSe` em `infDPS` e os códigos direto em `trib`. Os documentos passam nos XSDs oficiais; as regras de negócio do grupo ainda precisam ser confirmadas na produção restrita. |
+| IBS e CBS para os optantes pelo Simples Nacional | 1º/1/2027. | O emissor monta o grupo `IBSCBS` com os códigos das variáveis `IBSCBS_*` ou do pedido (`ibsCbs`), nas duas formas do leiaute: na produção (1.01), `finNFSe` dentro do grupo e `CST`/`cClassTrib` em `gIBSCBS`; na produção restrita (leiaute 1.02 da NT 009), `finNFSe` e `indDest` em `infDPS` e os códigos direto em `trib`. Os documentos passam nos XSDs oficiais; as regras de negócio do grupo ainda precisam ser confirmadas na produção restrita. |
 
 ## O que já foi testado
 
