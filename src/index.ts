@@ -1,6 +1,6 @@
 import { Container } from '@cloudflare/containers'
 import { Hono, type MiddlewareHandler } from 'hono'
-import { configFrom, configProblems } from './config'
+import { configFrom, configProblems, configWarnings } from './config'
 import { hosts, type Environment } from './dps'
 import { createNotas, isNotaError, type Gov, type GovResult, type Nota, type NotaStatus } from './notas'
 import { publicLookupUrl } from './danfse'
@@ -118,18 +118,19 @@ app.use('/health', requireToken)
 app.get('/health', async (c) => {
   const environment = c.env.NFSE_ENVIRONMENT
   const config = configProblems(c.env)
+  const warnings = configWarnings(c.env)
   try {
     const response = await (await govStub(c.env)).fetch('http://gov/health')
     const container = (await response.json()) as Record<string, string | boolean>
     const isHealthy = response.ok && !config.length
     if (!isHealthy || c.req.query('deep') !== '1') {
-      return c.json({ ok: isHealthy, environment, ...(config.length ? { config } : {}), container }, isHealthy ? 200 : 503)
+      return c.json({ ok: isHealthy, environment, ...(config.length ? { config } : {}), ...(warnings.length ? { warnings } : {}), container }, isHealthy ? 200 : 503)
     }
     // A read-only call to the government over mTLS: proves the certificate is accepted and the city is on the system.
     const { adn } = hosts[environment as Environment]
     const agreement = await createGov(c.env).get(adn, `/parametrizacao/${c.env.ISSUER_CITY_CODE}/convenio`)
     const isActive = agreement.reached && agreement.status === 200
-    return c.json({ ok: isActive, environment, container, cityAgreement: agreement }, isActive ? 200 : 503)
+    return c.json({ ok: isActive, environment, ...(warnings.length ? { warnings } : {}), container, cityAgreement: agreement }, isActive ? 200 : 503)
   } catch (error) {
     return c.json({ ok: false, environment, ...(config.length ? { config } : {}), container: String(error) }, 503)
   }

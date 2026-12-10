@@ -11,6 +11,9 @@ interface __BaseEnv_Env {
 	ISSUER_SIMPLES_APURATION: string;
 	ISSUER_SIMPLES_TOTAL_TAX_PERCENT: string;
 	DPS_SERIES: string;
+	IBSCBS_OPERATION_CODE: string;
+	IBSCBS_CST: string;
+	IBSCBS_CLASS_CODE: string;
 	API_TOKEN: string;
 	CERT_PASSWORD: string;
 	CERT_PFX_B64_1: string;
@@ -28,7 +31,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "NFSE_ENVIRONMENT" | "ISSUER_CNPJ" | "ISSUER_CITY_CODE" | "ISSUER_MUNICIPAL_SUBSCRIPTION" | "ISSUER_SIMPLES_OPTION" | "ISSUER_SIMPLES_APURATION" | "ISSUER_SIMPLES_TOTAL_TAX_PERCENT" | "DPS_SERIES" | "API_TOKEN" | "CERT_PASSWORD" | "CERT_PFX_B64_1">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "NFSE_ENVIRONMENT" | "ISSUER_CNPJ" | "ISSUER_CITY_CODE" | "ISSUER_MUNICIPAL_SUBSCRIPTION" | "ISSUER_SIMPLES_OPTION" | "ISSUER_SIMPLES_APURATION" | "ISSUER_SIMPLES_TOTAL_TAX_PERCENT" | "DPS_SERIES" | "IBSCBS_OPERATION_CODE" | "IBSCBS_CST" | "IBSCBS_CLASS_CODE" | "API_TOKEN" | "CERT_PASSWORD" | "CERT_PFX_B64_1">> {}
 }
 declare module "*.txt" {
 	const value: string;

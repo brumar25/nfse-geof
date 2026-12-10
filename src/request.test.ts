@@ -6,6 +6,21 @@ const base = { id: 'sale-1', serviceCode: '010101', nbsCode: '115022000', descri
 const exportInfo = { resultCountry: 'us', currency: '220', foreignValueCents: 1800 }
 
 describe('parseIssueRequest', () => {
+  it('accepts IBS/CBS codes, all or some, and personal use', () => {
+    expect(parseIssueRequest({ ...base, ibsCbs: { cst: '000', classCode: '000001', personalUse: true } })).toMatchObject({
+      ibsCbs: { cst: '000', classCode: '000001', personalUse: true },
+    })
+    expect(parseIssueRequest({ ...base, ibsCbs: { operationCode: '100301' } })).toMatchObject({ ibsCbs: { operationCode: '100301' } })
+  })
+
+  it('refuses IBS/CBS codes out of the layout format', () => {
+    expect(parseIssueRequest({ ...base, ibsCbs: { cst: '00' } })).toMatch(/^ibsCbs\.cst/)
+    expect(parseIssueRequest({ ...base, ibsCbs: { classCode: 1 } })).toMatch(/^ibsCbs\.classCode/)
+    expect(parseIssueRequest({ ...base, ibsCbs: { operationCode: '10030' } })).toMatch(/^ibsCbs\.operationCode/)
+    expect(parseIssueRequest({ ...base, ibsCbs: { personalUse: 'sim' } })).toMatch(/^ibsCbs\.personalUse/)
+    expect(parseIssueRequest({ ...base, ibsCbs: '000' })).toMatch(/^ibsCbs:/)
+  })
+
   it('accepts a taker in Brazil, as before', () => {
     expect(parseIssueRequest({ ...base, taker: { taxId: '123.456.789-09', name: 'Maria' } })).toMatchObject({ taker: { taxId: '12345678909', name: 'Maria' } })
   })

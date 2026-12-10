@@ -1,5 +1,5 @@
 import { renderDanfse } from './danfse'
-import { buildCancellation, buildDps, brasiliaDate, hosts, unescapeXml, xmlValue, type Environment, type Issuer, type Replacement, type ServiceExport, type Taker } from './dps'
+import { buildCancellation, buildDps, brasiliaDate, hosts, unescapeXml, xmlValue, type Environment, type IbsCbs, type Issuer, type Replacement, type ServiceExport, type Taker } from './dps'
 
 /** What a client asks for. `id` is the client's own key for the sale: asking twice never issues twice. */
 export interface IssueRequest {
@@ -17,6 +17,8 @@ export interface IssueRequest {
   export?: ServiceExport
   /** Replaces an issued nota: the government cancels it once this one is issued. */
   replaces?: ReplaceRequest
+  /** IBS/CBS codes for this nota; each one given here wins over the IBSCBS_* vars. */
+  ibsCbs?: Partial<IbsCbs>
 }
 
 /**
@@ -85,6 +87,8 @@ export interface Config {
   environment: Environment
   issuer: Issuer
   series: string
+  /** Default IBS/CBS codes (IBSCBS_* vars); without them, only notas that send their own get the IBSCBS group. */
+  ibsCbs?: IbsCbs
 }
 
 export interface Notas {
@@ -157,6 +161,15 @@ export const createNotas = ({ repo, gov, config, now = () => new Date() }: { rep
     return sameValue && sameTaker ? { accessKey, nfseXml } : 'not-ours'
   }
 
+  /** The IBSCBS group: the request's codes over the configured ones; none when neither has any. */
+  const ibsCbsOf = (request: IssueRequest): IbsCbs | undefined => {
+    if (!config.ibsCbs && !request.ibsCbs) return undefined
+    const merged: Partial<IbsCbs> = { ...config.ibsCbs, ...request.ibsCbs }
+    const missing = (['operationCode', 'cst', 'classCode'] as const).filter((field) => !merged[field])
+    if (missing.length) throw notaError(400, `ibsCbs: missing ${missing.join(', ')}; send it or set the IBSCBS_* vars`)
+    return merged as IbsCbs
+  }
+
   const replacementOf = ({ replaces }: IssueRequest): Replacement | undefined =>
     replaces?.accessKey ? { accessKey: replaces.accessKey, reasonCode: replaces.reasonCode, reason: replaces.reason } : undefined
 
@@ -196,6 +209,7 @@ export const createNotas = ({ repo, gov, config, now = () => new Date() }: { rep
       valueCents: nota.request.valueCents,
       export: nota.request.export,
       replaces: replacementOf(nota.request),
+      ibsCbs: ibsCbsOf(nota.request),
     })
     const sending = await save(nota, { dpsId, status: 'unknown' })
     const result = await gov.sendDps(sefin, xml)
@@ -216,6 +230,7 @@ export const createNotas = ({ repo, gov, config, now = () => new Date() }: { rep
   }
 
   const issue = async (request: IssueRequest): Promise<Nota> => {
+    ibsCbsOf(request)
     const existing = await repo.get(request.id)
     if (existing?.status === 'issued') return markReplaced(existing)
     if (existing?.status === 'canceled' || existing?.status === 'replaced') return existing

@@ -77,6 +77,22 @@ export interface ServiceExport {
   shareWithMdic?: boolean
 }
 
+/**
+ * IBS and CBS (tax reform), as the issuer declares them in the DPS: only the classification of the operation. The
+ * government computes the rates and values and returns them in the NFS-e. Required for the Simples Nacional from
+ * 1/1/2027. The codes come from the official tables; ask the accountant.
+ */
+export interface IbsCbs {
+  /** Código indicador da operação (cIndOp), 6 digits. */
+  operationCode: string
+  /** Código de Situação Tributária (CST), 3 digits. */
+  cst: string
+  /** Código de Classificação Tributária (cClassTrib), 6 digits. */
+  classCode: string
+  /** Operation for personal use or consumption (indFinal, art. 57); left out when undefined. */
+  personalUse?: boolean
+}
+
 export interface DpsInput {
   environment: Environment
   issuer: Issuer
@@ -95,6 +111,8 @@ export interface DpsInput {
   export?: ServiceExport
   /** The nota this DPS replaces; the government cancels it once the new one is issued. */
   replaces?: Replacement
+  /** The IBSCBS group; left out when undefined. */
+  ibsCbs?: IbsCbs
 }
 
 export interface Replacement {
@@ -198,6 +216,22 @@ const totalTaxXml = (issuer: Issuer): string => {
   return el('totTrib', [el('indTotTrib', '0')])
 }
 
+/**
+ * The IBSCBS group. The two layouts differ: production (1.01) has finNFSe here and CST/cClassTrib inside gIBSCBS;
+ * produção restrita (NT 009) moved finNFSe to infDPS and CST/cClassTrib straight into trib. The recipient is always
+ * the taker (indDest = 0): the API has no separate recipient.
+ */
+const ibsCbsXml = (environment: Environment, ibsCbs: IbsCbs): string => {
+  const classification = [el('CST', ibsCbs.cst), el('cClassTrib', ibsCbs.classCode)]
+  return el('IBSCBS', [
+    environment === 'production' ? el('finNFSe', '0') : '',
+    ibsCbs.personalUse === undefined ? '' : el('indFinal', ibsCbs.personalUse ? '1' : '0'),
+    el('cIndOp', ibsCbs.operationCode),
+    el('indDest', '0'),
+    el('valores', [el('trib', environment === 'production' ? [el('gIBSCBS', classification)] : classification)]),
+  ])
+}
+
 export const buildDps = (input: DpsInput): { id: string; xml: string } => {
   const { issuer } = input
   const id = dpsId(issuer, input.series, input.number)
@@ -246,6 +280,7 @@ export const buildDps = (input: DpsInput): { id: string; xml: string } => {
       el('vServPrest', [el('vServ', centsToDecimal(input.valueCents))]),
       el('trib', [municipalTaxXml(input.export), totalTaxXml(issuer)]),
     ]),
+    input.ibsCbs ? ibsCbsXml(input.environment, input.ibsCbs) : '',
   ].join('')
   return {
     id,

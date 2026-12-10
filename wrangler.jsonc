@@ -37,7 +37,16 @@
     // contador e atualize quando a empresa mudar de faixa.
     "ISSUER_SIMPLES_TOTAL_TAX_PERCENT": "",
     // Série das DPS, de 1 a 49999: é a faixa que o governo reserva à API.
-    "DPS_SERIES": "1"
+    "DPS_SERIES": "1",
+    // IBS e CBS (reforma tributária), obrigatórios para o Simples Nacional a partir de 1º/1/2027. A DPS declara só a
+    // classificação da operação; o governo calcula os valores. Peça os códigos ao seu contador. Preencha os três ou
+    // nenhum; vazios, as notas saem sem o grupo IBSCBS, a menos que o pedido traga os códigos em "ibsCbs".
+    // Código indicador da operação (cIndOp), 6 dígitos.
+    "IBSCBS_OPERATION_CODE": "",
+    // Código de Situação Tributária do IBS e da CBS (CST), 3 dígitos.
+    "IBSCBS_CST": "",
+    // Código de Classificação Tributária do IBS e da CBS (cClassTrib), 6 dígitos.
+    "IBSCBS_CLASS_CODE": ""
   },
   "observability": { "enabled": true }
 }
