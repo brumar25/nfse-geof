@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { configFrom, configProblems, type IssuerVars } from './config'
+import { configFrom, configProblems, configWarnings, type IssuerVars } from './config'
 
 const vars = (overrides: Partial<IssuerVars> = {}): IssuerVars => ({
   NFSE_ENVIRONMENT: 'restricted',
@@ -10,6 +10,9 @@ const vars = (overrides: Partial<IssuerVars> = {}): IssuerVars => ({
   ISSUER_SIMPLES_APURATION: '1',
   ISSUER_SIMPLES_TOTAL_TAX_PERCENT: '6.00',
   DPS_SERIES: '1',
+  IBSCBS_OPERATION_CODE: '',
+  IBSCBS_CST: '',
+  IBSCBS_CLASS_CODE: '',
   ...overrides,
 })
 
@@ -45,6 +48,20 @@ describe('configProblems', () => {
   it('checks the city code and the series', () => {
     expect(names(configProblems(vars({ ISSUER_CITY_CODE: '355030', DPS_SERIES: '123456' })))).toEqual(['ISSUER_CITY_CODE', 'DPS_SERIES'])
   })
+
+  it('takes the three IBS/CBS codes together, or none', () => {
+    const ibsCbs = { IBSCBS_OPERATION_CODE: '100301', IBSCBS_CST: '000', IBSCBS_CLASS_CODE: '000001' }
+    expect(configProblems(vars(ibsCbs))).toEqual([])
+    expect(names(configProblems(vars({ IBSCBS_CST: '000' })))).toEqual(['IBSCBS_OPERATION_CODE', 'IBSCBS_CLASS_CODE'])
+    expect(names(configProblems(vars({ ...ibsCbs, IBSCBS_CST: '0', IBSCBS_CLASS_CODE: '1.1' })))).toEqual(['IBSCBS_CST', 'IBSCBS_CLASS_CODE'])
+  })
+})
+
+describe('configWarnings', () => {
+  it('warns that the IBS/CBS codes are missing, without blocking the issue', () => {
+    expect(configWarnings(vars())).toEqual([expect.stringContaining('2027-01-01')])
+    expect(configWarnings(vars({ IBSCBS_OPERATION_CODE: '100301', IBSCBS_CST: '000', IBSCBS_CLASS_CODE: '000001' }))).toEqual([])
+  })
 })
 
 describe('configFrom', () => {
@@ -61,6 +78,15 @@ describe('configFrom', () => {
         simplesNacionalTotalTaxPercent: undefined,
       },
     })
+  })
+
+  it('keeps the IBS/CBS codes as the default for every nota', () => {
+    expect(configFrom(vars({ IBSCBS_OPERATION_CODE: '100301', IBSCBS_CST: '000', IBSCBS_CLASS_CODE: '000001' })).ibsCbs).toEqual({
+      operationCode: '100301',
+      cst: '000',
+      classCode: '000001',
+    })
+    expect(configFrom(vars()).ibsCbs).toBeUndefined()
   })
 
   it('refuses incomplete vars with a 500 that names them', () => {

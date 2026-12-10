@@ -157,6 +157,42 @@ describe('buildDps', () => {
     expect(xml).toContain(`<cLocEmi>3550308</cLocEmi><subst><chSubstda>${replaces.accessKey}</chSubstda><cMotivo>99</cMotivo><xMotivo>Moeda errada...</xMotivo></subst><prest>`)
   })
 
+  describe('IBS and CBS', () => {
+    const ibsCbs = { operationCode: '100301', cst: '000', classCode: '000001' }
+
+    it.each<Environment>(['production', 'restricted'])('passes the official %s schema with the IBSCBS group', (environment) => {
+      expect(schemaErrors(buildDps(input({ environment, ibsCbs })).xml, environment, 'DPS_v1.01.xsd')).toBe('')
+    })
+
+    it.each<Environment>(['production', 'restricted'])('passes the %s schema for a MEI without a taker, stating personal use', (environment) => {
+      const mei: Issuer = { cnpj: issuer.cnpj, cityCode: issuer.cityCode, simplesNacionalOption: '2' }
+      const { xml } = buildDps(input({ environment, issuer: mei, taker: undefined, ibsCbs: { ...ibsCbs, personalUse: true } }))
+      expect(schemaErrors(xml, environment, 'DPS_v1.01.xsd')).toBe('')
+    })
+
+    it('follows the production layout: finNFSe in the group and the codes inside gIBSCBS', () => {
+      expect(buildDps(input({ ibsCbs })).xml).toContain(
+        '</valores><IBSCBS><finNFSe>0</finNFSe><cIndOp>100301</cIndOp><indDest>0</indDest><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS></infDPS>',
+      )
+    })
+
+    it('follows the NT 009 layout in produção restrita: finNFSe in infDPS and the codes straight in trib', () => {
+      const { xml } = buildDps(input({ environment: 'restricted', ibsCbs }))
+      expect(xml).toContain('</valores><IBSCBS><cIndOp>100301</cIndOp><indDest>0</indDest><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS>')
+      expect(xml.match(/<finNFSe>/g)).toHaveLength(1)
+    })
+
+    it('states personal use only when given', () => {
+      expect(buildDps(input({ ibsCbs: { ...ibsCbs, personalUse: true } })).xml).toContain('<finNFSe>0</finNFSe><indFinal>1</indFinal><cIndOp>')
+      expect(buildDps(input({ ibsCbs: { ...ibsCbs, personalUse: false } })).xml).toContain('<indFinal>0</indFinal>')
+      expect(buildDps(input({ ibsCbs })).xml).not.toContain('indFinal')
+    })
+
+    it('leaves the group out without the codes', () => {
+      expect(buildDps(input()).xml).not.toContain('IBSCBS')
+    })
+  })
+
   it('formats money and Brasília time', () => {
     expect(buildDps(input({ valueCents: 1990 })).xml).toContain('<vServ>19.90</vServ>')
     expect(brasiliaDateTime(new Date('2026-11-12T02:30:00Z'))).toBe('2026-11-11T23:30:00-03:00')

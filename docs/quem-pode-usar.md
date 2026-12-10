@@ -76,15 +76,16 @@ A configuração aceita `ISSUER_SIMPLES_OPTION` igual a `1`, mas, pelos motivos 
 
 ## O que muda em 2027
 
-Dois pontos atingem também quem é do Simples Nacional, e o emissor ainda não está pronto para eles:
+Dois pontos atingem também quem é do Simples Nacional:
 
 - **IBS e CBS.** Para os optantes pelo Simples Nacional, a obrigatoriedade começa em 1º/1/2027 (Ato Conjunto RFB/CGIBS
   nº 4/2026, art. 1º, § 1º). O leiaute confirma: para os optantes, os grupos `IBSCBS` passam a ser obrigatórios a
-  partir de 2027.
+  partir de 2027. O emissor monta o grupo quando os códigos `IBSCBS_*` estão configurados; peça-os ao seu contador.
 - **Campos novos do Simples.** O leiaute da
   [Nota Técnica nº 009](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nota-tecnica-009-se-cgnfs-e-v-1-01.pdf)
   cria, para a ME/EPP, os campos `regApIBSCBSSN` (regime de apuração do IBS e da CBS) e `cAtvSN` (código da atividade
   no Simples), os dois obrigatórios, e a situação `4` (optante pendente) em `opSimpNac`. Essas regras ainda não têm
-  código de erro nem data de entrada em produção; o portal vai publicar o cronograma.
+  código de erro nem data de entrada em produção; o portal vai publicar o cronograma. O emissor ainda não envia
+  esses campos.
 
-Quando essas mudanças entrarem em produção, o `src/dps.ts` precisa acompanhar.
+Quando os campos da NT 009 entrarem em produção, o `src/dps.ts` precisa acompanhar.

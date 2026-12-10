@@ -54,8 +54,10 @@ confirmado em produção num município assim.
 **Quais serviços posso emitir?** Os tributados no município do prestador: 272 dos 337 códigos nacionais. Outros 31
 funcionam quando o serviço é prestado no seu município. Obras, eventos e fornecimento de mão de obra não funcionam.
 
-**E a reforma tributária (IBS e CBS)?** O emissor ainda não destaca o IBS e a CBS. Para os optantes pelo Simples
-Nacional, a obrigatoriedade começa em 1º/1/2027, e o emissor precisa ser atualizado até lá.
+**E a reforma tributária (IBS e CBS)?** O emissor monta o grupo `IBSCBS` da DPS com os códigos que você configurar
+(veja `IBSCBS_*` em [Configure os dados do emissor](#1-configure-os-dados-do-emissor)). Para os optantes pelo Simples
+Nacional, a obrigatoriedade começa em 1º/1/2027. Os campos novos da NT 009 (`regApIBSCBSSN` e `cAtvSN`) ainda não
+são enviados.
 
 A [documentação](docs/README.md) explica cada resposta, com as regras por município e as fontes oficiais.
 
@@ -119,6 +121,14 @@ Preencha os `vars` do `wrangler.jsonc`:
 | `ISSUER_SIMPLES_APURATION` | Só para ME/EPP. `1` = tributos federais e municipal apurados pelo Simples Nacional, o caso mais comum. As outras opções estão no `wrangler.jsonc`. |
 | `ISSUER_SIMPLES_TOTAL_TAX_PERCENT` | Só para ME/EPP. A alíquota nominal da faixa do Simples em que a empresa está, que sai na nota como valor aproximado dos tributos (Lei 12.741/2012). Use ponto e 2 casas decimais, por exemplo `6.00`. |
 | `DPS_SERIES` | A série das DPS, de 1 a 49999, a faixa que o governo reserva à API. O padrão é `1`. |
+| `IBSCBS_OPERATION_CODE` | O código indicador da operação do IBS e da CBS (`cIndOp`), com 6 dígitos. |
+| `IBSCBS_CST` | O Código de Situação Tributária do IBS e da CBS (`CST`), com 3 dígitos. |
+| `IBSCBS_CLASS_CODE` | O Código de Classificação Tributária do IBS e da CBS (`cClassTrib`), com 6 dígitos. |
+
+Os três códigos `IBSCBS_*` vêm das tabelas oficiais da reforma tributária e dependem do serviço e da empresa: peça-os
+ao seu contador. Preencha os três ou nenhum. Com eles, toda nota leva o grupo `IBSCBS`, obrigatório para o Simples
+Nacional a partir de 1º/1/2027; sem eles, o `/health` mostra um aviso em `warnings`. A DPS declara só a
+classificação: o governo calcula as alíquotas e os valores e os devolve na NFS-e.
 
 Por padrão, a API fica em `https://emissor-nfse.<seu-subdominio>.workers.dev`. Para usar um domínio próprio, siga o
 comentário de `routes` no `wrangler.jsonc`.
@@ -230,6 +240,7 @@ POST /v1/notas
 | `valueCents` | Obrigatório. O valor do serviço em centavos (`9700` é R$ 97,00). |
 | `export` | Só para exportação de serviço. Veja abaixo. |
 | `replaces` | Só para substituir uma nota. Veja [Substituir](#substituir). |
+| `ibsCbs` | Os códigos do IBS e da CBS desta nota, quando forem diferentes dos `IBSCBS_*`: `operationCode`, `cst` e `classCode`, cada um opcional, e `personalUse` (`true` ou `false`) para indicar operação de uso ou consumo pessoal (`indFinal`). O que vier aqui vale sobre a configuração; se faltar algum código nos dois, a resposta é **400**. |
 
 A resposta é a nota, e o código HTTP diz o que aconteceu:
 
@@ -378,7 +389,8 @@ Este emissor cobre o caso mais comum de prestação de serviços:
 - prestador ME, EPP ou MEI do Simples Nacional, identificado pelo CNPJ;
 - serviço prestado no município do prestador, com ISSQN devido e não retido;
 - sem regime especial de tributação, deduções, descontos ou tributos federais destacados na nota;
-- sem o destaque do IBS e da CBS;
+- IBS e CBS só com a classificação (`cIndOp`, `CST` e `cClassTrib`), com o tomador como destinatário, sem
+  redução, diferimento, crédito presumido, reembolso nem bens imóveis ou móveis;
 - tomador com CPF ou CNPJ, sem endereço, ou nota sem tomador;
 - uma série de DPS e nenhuma substituição de nota.
 
@@ -387,7 +399,8 @@ está em [Conformidade do emissor](docs/conformidade.md).
 
 O governo muda o leiaute por meio de notas técnicas e costuma liberar as mudanças antes na produção restrita, que hoje
 já usa o leiaute da NT 009. Quando a produção mudar, o `src/dps.ts` precisa acompanhar. Duas mudanças previstas atingem
-o Simples Nacional: os campos novos da NT 009 e, em 1º/1/2027, o IBS e a CBS. Veja
+o Simples Nacional: os campos novos da NT 009, que o emissor ainda não envia, e, em 1º/1/2027, o IBS e a CBS, que ele
+já monta quando os códigos estão configurados. Veja
 [o que muda em 2027](docs/quem-pode-usar.md#o-que-muda-em-2027).
 
 ## Desenvolvimento

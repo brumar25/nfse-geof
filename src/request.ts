@@ -1,4 +1,4 @@
-import type { ServiceExport, Taker } from './dps'
+import type { IbsCbs, ServiceExport, Taker } from './dps'
 import type { IssueRequest, ReplaceRequest } from './notas'
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max
@@ -75,6 +75,21 @@ const parseExport = (value: unknown): ServiceExport | string => {
   }
 }
 
+const parseIbsCbs = (value: unknown): Partial<IbsCbs> | string => {
+  if (!value || typeof value !== 'object') return 'ibsCbs: an object'
+  const { operationCode, cst, classCode, personalUse } = value as Record<string, unknown>
+  if (operationCode !== undefined && (typeof operationCode !== 'string' || !/^\d{6}$/.test(operationCode))) return 'ibsCbs.operationCode: the 6-digit cIndOp'
+  if (cst !== undefined && (typeof cst !== 'string' || !/^\d{3}$/.test(cst))) return 'ibsCbs.cst: the 3-digit CST'
+  if (classCode !== undefined && (typeof classCode !== 'string' || !/^\d{6}$/.test(classCode))) return 'ibsCbs.classCode: the 6-digit cClassTrib'
+  if (personalUse !== undefined && typeof personalUse !== 'boolean') return 'ibsCbs.personalUse: a boolean'
+  return {
+    ...(operationCode !== undefined ? { operationCode: operationCode as string } : {}),
+    ...(cst !== undefined ? { cst: cst as string } : {}),
+    ...(classCode !== undefined ? { classCode: classCode as string } : {}),
+    ...(personalUse !== undefined ? { personalUse } : {}),
+  }
+}
+
 const REASON_CODES = ['01', '02', '03', '04', '05', '99']
 
 const parseReplaces = (value: unknown): ReplaceRequest | string => {
@@ -95,7 +110,7 @@ const parseReplaces = (value: unknown): ReplaceRequest | string => {
 /** Checks the body of `POST /v1/notas`; returns the request or what is wrong with it. */
 export const parseIssueRequest = (body: unknown): IssueRequest | string => {
   if (!body || typeof body !== 'object') return 'body must be a JSON object'
-  const { id, competence, taker, serviceCode, nbsCode, description, valueCents, export: exportInfo, replaces } = body as Record<string, unknown>
+  const { id, competence, taker, serviceCode, nbsCode, description, valueCents, export: exportInfo, replaces, ibsCbs } = body as Record<string, unknown>
   if (typeof id !== 'string' || !id || id.length > 200) return 'id: a string up to 200 characters'
   if (competence !== undefined && (typeof competence !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(competence))) return 'competence: YYYY-MM-DD'
   if (typeof serviceCode !== 'string' || !/^\d{6}$/.test(serviceCode)) return 'serviceCode: the 6-digit national code (cTribNac)'
@@ -117,6 +132,11 @@ export const parseIssueRequest = (body: unknown): IssueRequest | string => {
     const parsed = parseReplaces(replaces)
     if (typeof parsed === 'string') return parsed
     request.replaces = parsed
+  }
+  if (ibsCbs !== undefined) {
+    const parsed = parseIbsCbs(ibsCbs)
+    if (typeof parsed === 'string') return parsed
+    request.ibsCbs = parsed
   }
   // Rules E0330 and E0318: a taker abroad makes it foreign trade, which needs the comExt group and an NBS code.
   if (request.taker?.abroad && !request.export) return 'export: required for a taker abroad'

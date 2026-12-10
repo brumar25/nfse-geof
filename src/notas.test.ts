@@ -182,6 +182,43 @@ describe('issue', () => {
   })
 })
 
+describe('IBS and CBS', () => {
+  const ibsCbs = { operationCode: '100301', cst: '000', classCode: '000001' }
+  const withCodes = () => {
+    const fake = createFakeGov()
+    const notas = createNotas({ repo: createMemoryRepo(), gov: fake.gov, config: { ...config, ibsCbs }, now: () => new Date('2026-11-12T15:00:00Z') })
+    return { fake, notas }
+  }
+
+  it('sends no IBSCBS group when neither the vars nor the request have the codes', async () => {
+    const { notas, fake } = setup()
+    await notas.issue(request())
+    expect(fake.sent[0]).not.toContain('IBSCBS')
+  })
+
+  it('sends the configured codes, with the ones the request gives over them', async () => {
+    const { notas, fake } = withCodes()
+    await notas.issue(request())
+    expect(xmlValue(fake.sent[0] ?? '', 'cIndOp')).toBe('100301')
+    await notas.issue(request({ id: 'b', ibsCbs: { cst: '200', classCode: '200001', personalUse: true } }))
+    expect(fake.sent[1]).toContain('<indFinal>1</indFinal><cIndOp>100301</cIndOp>')
+    expect(fake.sent[1]).toContain('<CST>200</CST><cClassTrib>200001</cClassTrib>')
+  })
+
+  it('takes all the codes from the request when the vars have none', async () => {
+    const { notas, fake } = setup()
+    await notas.issue(request({ ibsCbs }))
+    expect(fake.sent[0]).toContain('<gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS>')
+  })
+
+  it('refuses with a 400, before reserving a number, codes the vars do not complete', async () => {
+    const { notas, fake, repo } = setup()
+    await expect(notas.issue(request({ ibsCbs: { cst: '000' } }))).rejects.toMatchObject({ status: 400, message: expect.stringContaining('operationCode, classCode') })
+    expect(fake.sent).toHaveLength(0)
+    expect(await repo.get('pedido:1001')).toBeNull()
+  })
+})
+
 describe('replace', () => {
   const reason = 'Correção da moeda do serviço exportado'
 
