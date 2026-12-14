@@ -118,6 +118,23 @@ export const createApp = <E extends AppEnv>(platform: Platform<E>): Hono<{ Bindi
   // /health too: it starts the container and, with ?deep=1, calls the government with the certificate.
   app.use('/health', requireToken)
 
+  // Corpo só em JSON, conferido antes das rotas: 415 para outro Content-Type, 400 para JSON malformado.
+  app.use('/v1/*', async (c, next) => {
+    if (c.req.method !== 'POST' && c.req.method !== 'PUT') return next()
+    if (c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
+      return c.json({ error: 'Content-Type deve ser application/json' }, 415)
+    }
+    try {
+      JSON.parse(await c.req.text())
+    } catch {
+      return c.json({ error: 'body: invalid JSON' }, 400)
+    }
+    await next()
+  })
+
+  // Rota ou método inexistente: JSON, como o resto da API (Hono responde 404 também ao método errado).
+  app.notFound((c) => c.json({ error: 'not found' }, 404))
+
   /** Checks the vars, starts the container if needed and reports the certificate's expiry; `?deep=1` also asks the government. */
   app.get('/health', async (c) => {
     const environment = c.env.NFSE_ENVIRONMENT
