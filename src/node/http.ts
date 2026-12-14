@@ -32,7 +32,8 @@ export const toNodeHandler =
       }
       const body = method === 'GET' || method === 'HEAD' ? undefined : await readBody(incoming)
       if (body === 'too-large') {
-        outgoing.writeHead(413, { 'content-type': 'application/json' }).end('{"error":"body too large"}')
+        // connection: close — the rest of the body was never read, so this socket cannot carry another request.
+        outgoing.writeHead(413, { 'content-type': 'application/json', connection: 'close' }).end('{"error":"body too large"}')
         return
       }
       const response = await handle(new Request(url, { method, headers, body: body?.byteLength ? body : undefined }))

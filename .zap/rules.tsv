@@ -1,0 +1,4 @@
+# Regras do job zap (.github/workflows/zap.yml): id<TAB>ação<TAB>motivo; OUTOFSCOPE leva a regex da URL no lugar do motivo.
+# Alerta que não está aqui quebra o job.
+# /health responde 503 no CI de propósito: sem certificado o processo do governo não fica saudável.
+100000	OUTOFSCOPE	.*/health.*

@@ -42,7 +42,7 @@ export const configProblems = (vars: IssuerVars): string[] => {
 
 export const configFrom = (vars: IssuerVars): Config => {
   const problems = configProblems(vars)
-  if (problems.length) throw notaError(500, `fix the vars in wrangler.jsonc: ${problems.join('; ')}`)
+  if (problems.length) throw notaError(503, `fix the vars in wrangler.jsonc: ${problems.join('; ')}`)
   const issuer: Issuer = {
     cnpj: vars.ISSUER_CNPJ,
     cityCode: vars.ISSUER_CITY_CODE,

@@ -85,7 +85,30 @@ describe('own server', () => {
   })
 
   it('answers 400 to a body that is not JSON and 413 to one too big', async () => {
-    expect((await call('/v1/notas', { method: 'POST', body: 'nada' })).status).toBe(400)
+    const malformed = await call('/v1/notas', { method: 'POST', body: '{"id":' })
+    expect(malformed.status).toBe(400)
+    expect(await malformed.json()).toEqual({ error: 'body: invalid JSON' })
+    expect((await call('/v1/notas/pedido-1/cancel', { method: 'POST', body: 'nada' })).status).toBe(400)
     expect((await call('/v1/notas', { method: 'POST', body: 'x'.repeat(1_100_000) })).status).toBe(413)
+  })
+
+  it('answers 415 to a body that is not application/json', async () => {
+    const body = JSON.stringify({ vars: {} })
+    for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'application/jsonp']) {
+      const response = await call('/v1/notas', { method: 'POST', body, headers: { 'content-type': type } })
+      expect(response.status).toBe(415)
+      expect(await response.json()).toEqual({ error: 'Content-Type deve ser application/json' })
+    }
+    expect((await call('/v1/config', { method: 'PUT', body, headers: { 'content-type': '' } })).status).toBe(415)
+    // charset is fine; this one only fails later, on the body (no admin here: 501).
+    expect((await call('/v1/config', { method: 'PUT', body, headers: { 'content-type': 'Application/JSON; charset=utf-8' } })).status).toBe(501)
+  })
+
+  it('answers unknown routes and methods in JSON', async () => {
+    for (const [path, method] of [['/v1/nada', 'GET'], ['/v1/notas', 'DELETE'], ['/nada', 'GET']] as const) {
+      const response = await call(path, { method })
+      expect(response.status).toBe(404)
+      expect(await response.json()).toEqual({ error: 'not found' })
+    }
   })
 })
