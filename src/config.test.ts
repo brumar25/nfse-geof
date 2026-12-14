@@ -89,7 +89,7 @@ describe('configFrom', () => {
     expect(configFrom(vars()).ibsCbs).toBeUndefined()
   })
 
-  it('refuses incomplete vars with a 500 that names them', () => {
-    expect(() => configFrom(vars({ ISSUER_CNPJ: '' }))).toThrow(expect.objectContaining({ status: 500, message: expect.stringMatching(/ISSUER_CNPJ/) }))
+  it('refuses incomplete vars with a 503 that names them', () => {
+    expect(() => configFrom(vars({ ISSUER_CNPJ: '' }))).toThrow(expect.objectContaining({ status: 503, message: expect.stringMatching(/ISSUER_CNPJ/) }))
   })
 })
