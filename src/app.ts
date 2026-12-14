@@ -3,6 +3,7 @@
  * gives it where the notas are stored and how to reach `container/server.mjs`, the process that talks to the government.
  */
 import { Hono, type MiddlewareHandler } from 'hono'
+import { secureHeaders } from 'hono/secure-headers'
 import { configFrom, configProblems, configWarnings, type IssuerVars } from './config.ts'
 import { publicLookupUrl } from './danfse.ts'
 import { hosts, type Environment } from './dps.ts'
@@ -111,6 +112,8 @@ export const createApp = <E extends AppEnv>(platform: Platform<E>): Hono<{ Bindi
     await next()
   }
 
+  // nosniff, CORP, HSTS e afins em toda resposta, inclusive 401 e os links públicos.
+  app.use(secureHeaders())
   app.use('/v1/*', requireToken)
   // /health too: it starts the container and, with ?deep=1, calls the government with the certificate.
   app.use('/health', requireToken)

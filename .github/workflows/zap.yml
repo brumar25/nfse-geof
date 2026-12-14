@@ -1,0 +1,55 @@
+# OWASP ZAP API scan: sobe a imagem do Dockerfile (a mesma do servidor) dentro do runner, sem certificado e no
+# ambiente restrito, e ataca as rotas de .zap/openapi.yaml com o token de teste (scan ativo). Sem certificado o
+# processo do governo recusa tudo, então nada sai do runner, e nunca toca em produção.
+# Alerta novo quebra o job; os aceitos, com o motivo, ficam em .zap/rules.tsv (IGNORE).
+name: zap
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 9 * * 1" # segunda 6h (Brasília): pega regra nova do ZAP mesmo sem commit
+
+permissions:
+  contents: read
+
+jobs:
+  api-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Token só de teste: vale apenas para o container deste job.
+      API_TOKEN: zap-ci-token-0123456789abcdef0123456789
+    steps:
+      - uses: actions/checkout@v7
+      - name: Subir o emissor (Docker, como no servidor)
+        run: |
+          docker build -t emissor-nfse .
+          # CNPJ e município fictícios só para a emissão passar da validação; sem certificado nada é assinado.
+          docker run -d --name emissor -p 127.0.0.1:8787:8787 \
+            -e API_TOKEN -e NFSE_ENVIRONMENT=restricted \
+            -e ISSUER_CNPJ=11222333000181 -e ISSUER_CITY_CODE=4106902 -e ISSUER_SIMPLES_OPTION=3 -e ISSUER_SIMPLES_TOTAL_TAX_PERCENT=6.00 \
+            emissor-nfse
+          for i in $(seq 60); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/v1/notas)" = 401 ] && exit 0
+            sleep 1
+          done
+          docker logs emissor; exit 1
+      - name: ZAP API scan
+        uses: zaproxy/action-api-scan@v0.10.0
+        env:
+          ZAP_AUTH_HEADER: Authorization
+          ZAP_AUTH_HEADER_VALUE: Bearer ${{ env.API_TOKEN }}
+        with:
+          target: .zap/openapi.yaml
+          format: openapi
+          rules_file_name: .zap/rules.tsv
+          cmd_options: "-a" # regras alfa também
+          fail_action: true
+          allow_issue_writing: false
+          artifact_name: zap-report
+      - name: Log do emissor
+        if: always()
+        run: docker logs emissor

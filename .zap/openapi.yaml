@@ -1,0 +1,181 @@
+# Contrato mínimo da API, só para o ZAP saber as rotas e o formato dos corpos (job zap no CI).
+# Espelha src/app.ts; ao criar ou mudar uma rota lá, atualize aqui.
+openapi: 3.0.3
+info:
+  title: Emissor NFS-e
+  version: "1"
+servers:
+  - url: http://127.0.0.1:8787
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, example: os-123 }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+  responses:
+    Unauthorized:
+      description: Sem token ou token errado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+paths:
+  /health:
+    get:
+      summary: Configuração, certificado e (com deep=1) o convênio do município no governo
+      parameters:
+        - { name: deep, in: query, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Tudo certo }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { description: Configuração incompleta ou sem certificado }
+  /v1/config:
+    get:
+      summary: Dados do prestador e certificado em uso
+      responses:
+        '200': { description: Configuração }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      summary: Altera as variáveis do prestador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                vars:
+                  type: object
+                  additionalProperties: { type: string }
+                  example: { DPS_SERIES: '1' }
+      responses:
+        '200': { description: Configuração salva }
+        '400': { description: Configuração inválida }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/certificate:
+    put:
+      summary: Envia o certificado A1 (.pfx em base64) e a senha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pfxB64, password]
+              properties:
+                pfxB64: { type: string, example: bm90LWEtcGZ4 }
+                password: { type: string, example: senha }
+      responses:
+        '200': { description: Certificado em uso }
+        '400': { description: Certificado inválido }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/notas:
+    get:
+      summary: Lista as notas
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, unknown, issued, rejected, canceled, replaced] } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 100, example: 10 } }
+        - { name: before, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Notas }
+        '400': { description: Status inválido }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Emite a nota (ou devolve a já emitida com o mesmo id)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, serviceCode, description, valueCents, taker]
+              properties:
+                id: { type: string, example: os-123 }
+                competence: { type: string, example: '2026-12-14' }
+                serviceCode: { type: string, example: '140101' }
+                nbsCode: { type: string, example: '120012100' }
+                description: { type: string, example: Troca de óleo }
+                valueCents: { type: integer, example: 15000 }
+                taker:
+                  type: object
+                  properties:
+                    name: { type: string, example: Cliente Teste }
+                    taxId: { type: string, example: '12345678909' }
+                    email: { type: string, example: cliente@example.com }
+      responses:
+        '200': { description: Emitida }
+        '202': { description: Pendente no governo }
+        '400': { description: Pedido inválido }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { description: Rejeitada pelo governo }
+  /v1/notas/{id}:
+    get:
+      summary: Uma nota; com xml=1 inclui o XML da NFS-e
+      parameters:
+        - $ref: '#/components/parameters/id'
+        - { name: xml, in: query, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Nota }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Não encontrada }
+  /v1/notas/{id}/pdf:
+    get:
+      summary: DANFSe em PDF
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '200': { description: PDF, content: { application/pdf: {} } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Nota não emitida }
+  /v1/notas/{id}/cancel:
+    post:
+      summary: Cancela a nota (evento 101101)
+      parameters:
+        - $ref: '#/components/parameters/id'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reasonCode: { type: string, enum: ['1', '2', '9'] }
+                reason: { type: string, example: Erro na emissão da nota }
+      responses:
+        '200': { description: Cancelada }
+        '400': { description: Pedido inválido }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Não encontrada }
+        '409': { description: Nota não emitida }
+        '422': { description: Cancelamento rejeitado }
+  # Links públicos do e-mail do cliente: sem token, protegidos pela assinatura sig (HMAC do id).
+  /notas/{id}/nfse.pdf:
+    get:
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/id'
+        - { name: sig, in: query, required: true, schema: { type: string, example: 00000000000000000000000000000000 } }
+      responses:
+        '200': { description: PDF, content: { application/pdf: {} } }
+        '403': { description: Assinatura inválida }
+        '404': { description: Não encontrada }
+  /notas/{id}/nfse.xml:
+    get:
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/id'
+        - { name: sig, in: query, required: true, schema: { type: string, example: 00000000000000000000000000000000 } }
+      responses:
+        '200': { description: XML da NFS-e, content: { application/xml: {} } }
+        '403': { description: Assinatura inválida }
+        '404': { description: Não encontrada }
