@@ -45,8 +45,8 @@ jobs:
         with:
           target: .zap/openapi.yaml
           format: openapi
-          rules_file_name: .zap/rules.tsv
-          cmd_options: "-a" # regras alfa também
+          # -c direto: o rules_file_name da action descarta as linhas OUTOFSCOPE. -a: regras alfa também.
+          cmd_options: "-a -c .zap/rules.tsv"
           fail_action: true
           allow_issue_writing: false
           artifact_name: zap-report
