@@ -36,6 +36,8 @@ const env: AppEnv = {
   IBSCBS_CST: read('IBSCBS_CST'),
   IBSCBS_CLASS_CODE: read('IBSCBS_CLASS_CODE'),
   API_TOKEN: read('API_TOKEN'),
+  // Fixed even when the token changes by PUT /v1/token, so links already sent keep working.
+  LINK_SECRET: read('LINK_SECRET') || read('API_TOKEN'),
 }
 
 if (env.API_TOKEN.length < 32) fail('defina API_TOKEN com pelo menos 32 caracteres (veja .env.example).')
@@ -54,6 +56,7 @@ let govProcess: ChildProcess | undefined
 // What was saved by PUT /v1/config and /v1/certificate (next to the database) wins over the .env.
 const admin = createAdmin(dirname(dbPath), env, () => govProcess?.kill(), () => (read('NFSE_CERT_PATH') ? fromRoot(read('NFSE_CERT_PATH')) : undefined))
 Object.assign(env, admin.saved.vars)
+if (admin.saved.apiToken) env.API_TOKEN = admin.saved.apiToken
 // Not fatal: the data can still come by PUT /v1/config, and /health shows what is missing.
 const problems = configProblems(env)
 if (problems.length) console.error(`nfse: configuração incompleta: ${problems.join('; ')}`)
