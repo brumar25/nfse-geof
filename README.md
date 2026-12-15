@@ -553,6 +553,7 @@ mais que o `.env`. O ambiente (`NFSE_ENVIRONMENT`) e o token continuam só no `.
 | `GET /v1/config` | Dados do prestador, validade e titular do certificado (nunca a senha) e o que falta configurar. |
 | `PUT /v1/config` | `{ "vars": { "ISSUER_CNPJ": "…", "ISSUER_SIMPLES_OPTION": "2", … } }`: só as chaves enviadas mudam. Se o resultado for inválido, responde 400 com `problems` e não grava nada. |
 | `PUT /v1/certificate` | `{ "pfxB64": "…", "password": "…" }`: confere se abre, se está na validade e se é do CNPJ configurado, grava e passa a usar na hora. |
+| `PUT /v1/token` | `{ "token": "…" }` (32 a 256 letras, números, `_` ou `-`): troca o token da API. Vale na hora e o antigo deixa de funcionar. Fica em `config.json`, ao lado do banco, e vale mais que o `API_TOKEN` do .env. Para voltar ao do .env, apague `apiToken` desse arquivo e reinicie. Os links públicos continuam assinados com `LINK_SECRET`, ou com o `API_TOKEN` do .env se ele não existir. |
 
 Sem CNPJ no `.env`, o servidor sobe mesmo assim, e o `/health` mostra o que falta. Na Cloudflare essas rotas
 respondem 501: lá o certificado continua indo por `pnpm run certificate`.

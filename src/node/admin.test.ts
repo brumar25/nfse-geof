@@ -68,4 +68,13 @@ describe('admin (configuração pela API)', () => {
     expect(new Date(certificate!.notAfter).getTime() - Date.now()).toBeGreaterThan(29 * 86_400_000)
     expect(JSON.stringify(admin.config())).not.toContain('segredo')
   })
+
+  it('troca o token, grava em 0600 e mantém depois de reiniciar', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nfse-admin-'))
+    const env = { ...baseEnv(), API_TOKEN: 'a'.repeat(32) }
+    createAdmin(dir, env, () => {}, () => undefined).saveToken('b'.repeat(40))
+    expect(env.API_TOKEN).toBe('b'.repeat(40))
+    expect(statSync(join(dir, 'config.json')).mode & 0o777).toBe(0o600)
+    expect(createAdmin(dir, baseEnv(), () => {}, () => undefined).saved.apiToken).toBe('b'.repeat(40))
+  })
 })

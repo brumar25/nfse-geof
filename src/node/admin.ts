@@ -26,6 +26,8 @@ export const EDITABLE: readonly EditableVar[] = [
 interface Saved {
   vars?: Partial<Record<EditableVar, string>>
   certPassword?: string
+  /** Set by PUT /v1/token; wins over API_TOKEN of the .env. */
+  apiToken?: string
 }
 
 /** Writes through a temporary file, so a crash never leaves half a file; 0600: the password is in it. */
@@ -56,7 +58,7 @@ export const inspectCertificate = (pfx: Buffer, password: string): { notAfter: D
  * `env` is the object the API reads on every request: saving changes it in place. `restartGov` makes the signing
  * process load the new certificate.
  */
-export const createAdmin = (dir: string, env: IssuerVars, restartGov: () => void, initialCertPath: () => string | undefined): Admin & {
+export const createAdmin = (dir: string, env: IssuerVars & { API_TOKEN?: string }, restartGov: () => void, initialCertPath: () => string | undefined): Admin & {
   saved: Saved
   certificatePath: () => string | undefined
 } => {
@@ -98,6 +100,11 @@ export const createAdmin = (dir: string, env: IssuerVars, restartGov: () => void
       writePrivate(configPath, JSON.stringify(saved, null, 2))
       restartGov()
       return { notAfter: info.notAfter.toISOString(), subject: info.subject }
+    },
+    saveToken: (token) => {
+      saved.apiToken = token
+      writePrivate(configPath, JSON.stringify(saved, null, 2))
+      env.API_TOKEN = token
     },
   }
 }

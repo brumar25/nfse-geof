@@ -11,7 +11,8 @@ import { createNotas, isNotaError, type Gov, type GovResult, type Nota, type Not
 import { parseIssueRequest } from './request.ts'
 
 /** What the API reads from its environment: the issuer vars and the token that protects it. */
-export type AppEnv = IssuerVars & { API_TOKEN: string }
+/** LINK_SECRET signs the public links; without it, API_TOKEN (then a token change would break links already sent). */
+export type AppEnv = IssuerVars & { API_TOKEN: string; LINK_SECRET?: string }
 
 /** A client of `container/server.mjs`: requests go to `http://gov/<route>`, the platform decides where that is. */
 export interface GovFetcher {
@@ -38,6 +39,8 @@ export interface Admin {
   /** Saves and applies the vars, or returns what is wrong with them (nothing saved then). */
   saveConfig: (patch: Partial<Record<EditableVar, string>>) => string[]
   saveCertificate: (pfx: Buffer, password: string) => { notAfter: string; subject: string } | { error: string }
+  /** Saves the new API token and starts requiring it at once: the old one stops working. */
+  saveToken: (token: string) => void
 }
 
 const NOTA_STATUSES: readonly NotaStatus[] = ['pending', 'unknown', 'issued', 'rejected', 'canceled', 'replaced']
@@ -70,7 +73,7 @@ const createGov = (fetcher: Promise<GovFetcher>): Gov => {
 
 /** Signature of the public links of a nota: whoever has the link (the buyer's email) can download it, nobody can guess one. */
 const linkSignature = async (env: AppEnv, id: string): Promise<string> => {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(`links:${env.API_TOKEN}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(`links:${env.LINK_SECRET || env.API_TOKEN}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   return toHex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(id))).slice(0, 32)
 }
 
@@ -191,6 +194,15 @@ export const createApp = <E extends AppEnv>(platform: Platform<E>): Hono<{ Bindi
     if (typeof pfxB64 !== 'string' || !pfxB64 || typeof password !== 'string') return c.json({ error: 'pfxB64 and password: strings' }, 400)
     const result = platform.admin.saveCertificate(Buffer.from(pfxB64, 'base64'), password)
     return 'error' in result ? c.json(result, 400) : c.json(result)
+  })
+
+  /** { token } — swaps the API token (the current one authorizes it); from the next request on, only the new one works. */
+  app.put('/v1/token', async (c) => {
+    if (!platform.admin) return notOnThisPlatform()
+    const { token } = ((await c.req.json().catch(() => null)) ?? {}) as { token?: unknown }
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{32,256}$/.test(token)) return c.json({ error: 'token: 32 to 256 characters, letters, digits, _ or -' }, 400)
+    platform.admin.saveToken(token)
+    return c.json({ ok: true })
   })
 
   /** Issues the nota, or returns the one already issued for `id`. */
