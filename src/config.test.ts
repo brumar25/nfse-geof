@@ -49,6 +49,12 @@ describe('configProblems', () => {
     expect(names(configProblems(vars({ ISSUER_CITY_CODE: '355030', DPS_SERIES: '123456' })))).toEqual(['ISSUER_CITY_CODE', 'DPS_SERIES'])
   })
 
+  it('accepts an issuer CNPJ with letters only where the layout does', () => {
+    expect(configProblems(vars({ ISSUER_CNPJ: '12.ABC.345/01DE-35' }))).toEqual([])
+    expect(names(configProblems(vars({ ISSUER_CNPJ: '12.ABC.345/01DE-36' })))).toEqual(['ISSUER_CNPJ'])
+    expect(names(configProblems(vars({ ISSUER_CNPJ: '12.ABC.345/01DE-35', NFSE_ENVIRONMENT: 'production' })))).toEqual(['ISSUER_CNPJ'])
+  })
+
   it('takes the three IBS/CBS codes together, or none', () => {
     const ibsCbs = { IBSCBS_OPERATION_CODE: '100301', IBSCBS_CST: '000', IBSCBS_CLASS_CODE: '000001' }
     expect(configProblems(vars(ibsCbs))).toEqual([])

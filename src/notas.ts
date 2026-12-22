@@ -1,5 +1,6 @@
 import { renderDanfse } from './danfse.ts'
-import { buildCancellation, buildDps, brasiliaDate, hosts, unescapeXml, xmlValue, type Environment, type IbsCbs, type Issuer, type Replacement, type ServiceExport, type Taker } from './dps.ts'
+import { acceptsLetters, buildCancellation, buildDps, brasiliaDate, hosts, unescapeXml, xmlValue, type Environment, type IbsCbs, type Issuer, type Replacement, type ServiceExport, type Taker } from './dps.ts'
+import { cleanTaxId, hasLetters } from './tax-id.ts'
 
 /** What a client asks for. `id` is the client's own key for the sale: asking twice never issues twice. */
 export interface IssueRequest {
@@ -156,7 +157,7 @@ export const createNotas = ({ repo, gov, config, now = () => new Date() }: { rep
     const { taker } = nota.request
     // The DPS carries the NIF trimmed and escaped, so compare the value the NFS-e holds, not the raw request.
     const nif = taker?.abroad?.nif?.trim()
-    const taxId = taker?.taxId?.replace(/\D/g, '')
+    const taxId = taker?.taxId && cleanTaxId(taker.taxId)
     const sameTaker = nif ? unescapeXml(xmlValue(nfseXml, 'NIF') ?? '') === nif : !taxId || nfseXml.includes(`>${taxId}<`)
     return sameValue && sameTaker ? { accessKey, nfseXml } : 'not-ours'
   }
@@ -170,6 +171,13 @@ export const createNotas = ({ repo, gov, config, now = () => new Date() }: { rep
     // Rule E0322: a DPS with IBS/CBS needs the NBS code of the service.
     if (!request.nbsCode) throw notaError(400, 'nbsCode: required with IBS/CBS (the 9-digit NBS code of the service)')
     return merged as IbsCbs
+  }
+
+  /** Refuses, before taking a DPS number, the letters that the layout of this environment would reject. */
+  const checkLetters = ({ taker, replaces }: IssueRequest): void => {
+    if (acceptsLetters(config.environment)) return
+    if (hasLetters(cleanTaxId(taker?.taxId ?? ''))) throw notaError(400, 'taker.taxId: CNPJ com letras ainda não é aceito no leiaute 1.01 da NFS-e, usado na produção')
+    if (hasLetters(replaces?.accessKey ?? '')) throw notaError(400, 'replaces.accessKey: chave com letras ainda não é aceita no leiaute 1.01 da NFS-e, usado na produção')
   }
 
   const replacementOf = ({ replaces }: IssueRequest): Replacement | undefined =>
@@ -233,6 +241,7 @@ export const createNotas = ({ repo, gov, config, now = () => new Date() }: { rep
 
   const issue = async (request: IssueRequest): Promise<Nota> => {
     ibsCbsOf(request)
+    checkLetters(request)
     const existing = await repo.get(request.id)
     if (existing?.status === 'issued') return markReplaced(existing)
     if (existing?.status === 'canceled' || existing?.status === 'replaced') return existing

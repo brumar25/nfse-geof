@@ -70,7 +70,7 @@ describe('parseIssueRequest', () => {
   it.each([
     [{ replaces: {} }, 'replaces: id or accessKey, one of the two'],
     [{ replaces: { id: 'a', accessKey: '1'.repeat(50) } }, 'replaces: id or accessKey, one of the two'],
-    [{ replaces: { accessKey: '123' } }, 'replaces.accessKey: the 50-digit access key'],
+    [{ replaces: { accessKey: '123' } }, 'replaces.accessKey: the 50-character access key'],
     [{ replaces: { id: 'a', reasonCode: '06' } }, 'replaces.reasonCode: "01" to "05" or "99"'],
     [{ replaces: { id: 'a' } }, 'replaces.reason: required with reasonCode "99"'],
     [{ replaces: { id: 'a', reasonCode: '01', reason: 'curta' } }, 'replaces.reason: 15 to 255 characters'],

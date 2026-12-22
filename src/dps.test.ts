@@ -68,6 +68,16 @@ describe('buildDps', () => {
     expect(schemaErrors(xml, 'production', 'DPS_v1.01.xsd')).toBe('')
   })
 
+  it('writes a CNPJ with letters, which only layout 1.02 accepts', () => {
+    const taker = { taxId: '12.abc.345/01de-35', name: 'Empresa' }
+    const lettered: Issuer = { ...issuer, cnpj: '12.ABC.345/01DE-35' }
+    const { id, xml } = buildDps(input({ environment: 'restricted', issuer: lettered, taker }))
+    expect(xml).toContain('<toma><CNPJ>12ABC34501DE35</CNPJ><xNome>Empresa</xNome></toma>')
+    expect(id).toBe('DPS3550308212ABC34501DE3500001000000000000042')
+    expect(schemaErrors(xml, 'restricted', 'DPS_v1.01.xsd')).toBe('')
+    expect(schemaErrors(buildDps(input({ taker })).xml, 'production', 'DPS_v1.01.xsd')).toContain("'12ABC34501DE35' is not accepted")
+  })
+
   // Rule E0239: with IBS/CBS due where the taker lives, the taker needs its address in Brazil.
   it.each(['production', 'restricted'] as const)('writes the address of a taker in Brazil and passes the %s schema', (environment) => {
     const address = { postalCode: '79002-000', cityCode: '5002704', street: 'Rua 14 de Julho', number: '100', complement: 'Sala 2', district: 'Centro' }

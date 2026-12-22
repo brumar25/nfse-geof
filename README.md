@@ -414,7 +414,7 @@ POST /v1/notas
 |---|---|
 | `id` | Obrigatório. O identificador da venda no seu sistema, com até 200 caracteres. É ele que impede notas duplicadas. |
 | `competence` | A data da prestação do serviço (`AAAA-MM-DD`), que não pode ser posterior à emissão. Se ficar de fora, vale a data de hoje em Brasília. |
-| `taker` | O tomador: `taxId` (CPF ou CNPJ, com ou sem pontuação), `name` e, se quiser, `address`, `phone` e `email`. Para um tomador no exterior, troque `taxId` por `abroad` (veja [Exportação de serviço](#exportação-de-serviço)). Sem `taker`, a nota sai sem tomador identificado. |
+| `taker` | O tomador: `taxId` (CPF ou CNPJ, com ou sem pontuação; CNPJ com letras só no leiaute 1.02, hoje apenas em produção restrita), `name` e, se quiser, `address`, `phone` e `email`. Para um tomador no exterior, troque `taxId` por `abroad` (veja [Exportação de serviço](#exportação-de-serviço)). Sem `taker`, a nota sai sem tomador identificado. |
 | `taker.address` | O endereço do tomador no Brasil: `postalCode` (CEP), `cityCode` (código IBGE do município, 7 dígitos), `street`, `number`, `district` (bairro) e, se quiser, `complement`. Com IBS e CBS devidos no domicílio do tomador, como no indicador de operação `100301` (a maioria dos serviços), o governo exige o tomador com CPF ou CNPJ e esse endereço (rejeições E0187 e E0239). |
 | `serviceCode` | Obrigatório. O código de tributação nacional, com 6 dígitos (`080201` é o item 08.02.01). |
 | `nbsCode` | O código NBS, com 9 dígitos. Obrigatório com IBS e CBS (rejeição E0322): sem ele, a API responde 400 antes de reservar um número. O Anexo VIII da NT 009 lista os códigos NBS de cada item da LC 116. |

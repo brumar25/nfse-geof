@@ -84,8 +84,8 @@ console.log(`Certificado: ${certificate.subject.CN}`)
 console.log(`Válido até: ${expiresAt.toLocaleDateString('pt-BR')}`)
 if (expiresAt < new Date()) fail('este certificado está vencido.')
 
-const certificateCnpj = String(certificate.subject.CN ?? '').match(/\d{14}/)?.[0]
-const issuerCnpj = readFileSync(join(ROOT, 'wrangler.jsonc'), 'utf8').match(/"ISSUER_CNPJ":\s*"([^"]*)"/)?.[1]?.replace(/\D/g, '')
+const certificateCnpj = String(certificate.subject.CN ?? '').match(/(?:^|:)([0-9A-Z]{12}\d{2})$/)?.[1]
+const issuerCnpj = readFileSync(join(ROOT, 'wrangler.jsonc'), 'utf8').match(/"ISSUER_CNPJ":\s*"([^"]*)"/)?.[1]?.toUpperCase().replace(/[^0-9A-Z]/g, '')
 if (certificateCnpj && issuerCnpj && certificateCnpj !== issuerCnpj) {
   console.warn(`Atenção: o certificado é do CNPJ ${certificateCnpj}, mas o ISSUER_CNPJ do wrangler.jsonc é ${issuerCnpj}.`)
 }

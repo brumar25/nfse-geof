@@ -1,5 +1,6 @@
-import { hosts, type Environment, type IbsCbs, type Issuer } from './dps.ts'
+import { acceptsLetters, hosts, type Environment, type IbsCbs, type Issuer } from './dps.ts'
 import { notaError, type Config } from './notas.ts'
+import { cleanTaxId, hasLetters, isCnpj } from './tax-id.ts'
 
 /** The `vars` of wrangler.jsonc that describe the issuer. */
 export type IssuerVars = Pick<
@@ -22,12 +23,14 @@ const SIMPLES_RATE = /^(0|0\.\d{2}|[1-9]\d?(\.\d{2})?)$/
 
 /** What is missing or wrong in the vars, so a new install fails with a clear message instead of a rejected nota. */
 export const configProblems = (vars: IssuerVars): string[] => {
+  const cnpj = cleanTaxId(vars.ISSUER_CNPJ ?? '')
   const isMeEpp = vars.ISSUER_SIMPLES_OPTION === '3'
   // The IBS/CBS codes go together: all three, or none (then the DPS has no IBSCBS group unless the request sends one).
   const hasIbsCbs = Boolean(vars.IBSCBS_OPERATION_CODE || vars.IBSCBS_CST || vars.IBSCBS_CLASS_CODE)
   const checks: Array<[boolean, string]> = [
     [Object.keys(hosts).includes(vars.NFSE_ENVIRONMENT), 'NFSE_ENVIRONMENT: "production" or "restricted"'],
-    [/^\d{14}$/.test((vars.ISSUER_CNPJ ?? '').replace(/\D/g, '')), 'ISSUER_CNPJ: the 14 digits of the CNPJ'],
+    [isCnpj(cnpj), 'ISSUER_CNPJ: the 14 characters of the CNPJ'],
+    [!isCnpj(cnpj) || !hasLetters(cnpj) || vars.NFSE_ENVIRONMENT !== 'production' || acceptsLetters('production'), 'ISSUER_CNPJ: a CNPJ with letters needs layout 1.02, not used in production yet'],
     [/^\d{7}$/.test(vars.ISSUER_CITY_CODE ?? ''), 'ISSUER_CITY_CODE: the 7-digit IBGE code of the city'],
     [['1', '2', '3'].includes(vars.ISSUER_SIMPLES_OPTION), 'ISSUER_SIMPLES_OPTION: 1 (not opted in), 2 (MEI) or 3 (ME/EPP)'],
     [!isMeEpp || ['1', '2', '3'].includes(vars.ISSUER_SIMPLES_APURATION), 'ISSUER_SIMPLES_APURATION: 1, 2 or 3'],

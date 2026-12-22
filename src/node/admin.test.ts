@@ -9,11 +9,11 @@ import { createAdmin } from './admin.ts'
 const CNPJ = '12345678000195'
 
 /** A self-signed .pfx like an e-CNPJ: the CNPJ in the CN, `days` of validity. */
-const makePfx = (dir: string, password: string, days = 30): Buffer => {
+const makePfx = (dir: string, password: string, days = 30, cnpj = CNPJ): Buffer => {
   const key = join(dir, 'k.pem')
   const crt = join(dir, 'c.pem')
   const pfx = join(dir, 'c.pfx')
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', crt, '-days', String(days), '-subj', `/CN=OFICINA TESTE:${CNPJ}`], { stdio: 'pipe' })
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', crt, '-days', String(days), '-subj', `/CN=OFICINA TESTE:${cnpj}`], { stdio: 'pipe' })
   execFileSync('openssl', ['pkcs12', '-export', '-inkey', key, '-in', crt, '-out', pfx, '-passout', `pass:${password}`], { stdio: 'pipe' })
   return readFileSync(pfx)
 }
@@ -67,6 +67,14 @@ describe('admin (configuração pela API)', () => {
     const { certificate } = admin.config()
     expect(new Date(certificate!.notAfter).getTime() - Date.now()).toBeGreaterThan(29 * 86_400_000)
     expect(JSON.stringify(admin.config())).not.toContain('segredo')
+  })
+
+  it('lê o CNPJ com letras do certificado', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nfse-admin-'))
+    const pfx = makePfx(dir, 'segredo', 30, '12ABC34501DE35')
+    const same = { ...baseEnv(), ISSUER_CNPJ: '12.ABC.345/01DE-35' }
+    expect(createAdmin(dir, baseEnv(), () => {}, () => undefined).saveCertificate(pfx, 'segredo')).toEqual({ error: expect.stringContaining('12ABC34501DE35') })
+    expect(createAdmin(dir, same, () => {}, () => undefined).saveCertificate(pfx, 'segredo')).toMatchObject({ subject: expect.stringContaining('12ABC34501DE35') })
   })
 
   it('troca o token, grava em 0600 e mantém depois de reiniciar', () => {

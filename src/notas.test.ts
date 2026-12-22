@@ -90,6 +90,19 @@ const setup = () => {
 }
 
 describe('issue', () => {
+  it('refuses a CNPJ or key with letters under layout 1.01, without taking a DPS number', async () => {
+    const { gov, sent } = createFakeGov()
+    const notas = createNotas({ config, gov, repo: createMemoryRepo() })
+    const lettered = { taxId: '12.ABC.345/01DE-35', name: 'Empresa' }
+    await expect(notas.issue(request({ taker: lettered }))).rejects.toMatchObject({ status: 400, message: expect.stringContaining('letras') })
+    await expect(notas.issue(request({ replaces: { accessKey: `35503082212ABC34501DE35`.padEnd(50, '1'), reasonCode: '01' } }))).rejects.toMatchObject({ status: 400 })
+    expect(sent).toEqual([])
+    expect(await notas.issue(request())).toMatchObject({ status: 'issued', dpsNumber: 1 })
+
+    const restricted = createNotas({ config: { ...config, environment: 'restricted' }, gov: createFakeGov().gov, repo: createMemoryRepo() })
+    expect(await restricted.issue(request({ taker: lettered }))).toMatchObject({ status: 'issued' })
+  })
+
   it('issues the nota and keeps the access key and number', async () => {
     const { notas, fake } = setup()
     const nota = await notas.issue(request())

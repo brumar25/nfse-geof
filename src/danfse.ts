@@ -1,6 +1,7 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib'
 import { encode } from 'uqr'
 import { unescapeXml, xmlValue } from './dps.ts'
+import { NFSE_KEY_IN_XML } from './tax-id.ts'
 
 /**
  * Our own rendering of the NFS-e (DANFSe) from the authorized XML, used when the government's DANFSe
@@ -32,7 +33,7 @@ const printable = (text: string): string =>
 
 const field = (xml: string, tag: string): string => printable(unescapeXml(xmlValue(xml, tag) ?? ''))
 
-const formatCnpj = (value: string): string => value.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+const formatCnpj = (value: string): string => value.replace(/^(\w{2})(\w{3})(\w{3})(\w{4})(\d{2})$/, '$1.$2.$3/$4-$5')
 const formatCpf = (value: string): string => value.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
 const formatTaxId = (xml: string): string => {
   const cnpj = field(xml, 'CNPJ')
@@ -48,7 +49,7 @@ const formatMoney = (value: string): string =>
 const formatDate = (value: string): string => (value ? value.slice(0, 10).split('-').reverse().join('/') : '—')
 const formatDateTime = (value: string): string => (value ? `${formatDate(value)} ${value.slice(11, 19)}` : '—')
 const formatServiceCode = (value: string): string => value.replace(/^(\d{2})(\d{2})(\d{2})$/, '$1.$2.$3')
-const formatAccessKey = (value: string): string => value.replace(/(\d{5})(?=\d)/g, '$1 ')
+const formatAccessKey = (value: string): string => value.replace(/(.{5})(?=.)/g, '$1 ')
 
 /** Splits `text` into lines that fit `width` at `size`. */
 const wrap = (text: string, font: PDFFont, size: number, width: number): string[] =>
@@ -113,7 +114,7 @@ export const renderDanfse = async (nfseXml: string, options: { isCanceled?: bool
   const page = pdf.addPage([PAGE.width, PAGE.height])
   const pen: Pen = { page, regular: await pdf.embedFont(StandardFonts.Helvetica), bold: await pdf.embedFont(StandardFonts.HelveticaBold), y: PAGE.height - PAGE.margin }
 
-  const accessKey = nfseXml.match(/<infNFSe Id="NFS(\d{50})"/)?.[1] ?? ''
+  const accessKey = nfseXml.match(NFSE_KEY_IN_XML)?.[1] ?? ''
   const dps = section(nfseXml, 'infDPS')
   const emitter = section(nfseXml, 'emit')
   const address = section(emitter, 'enderNac')

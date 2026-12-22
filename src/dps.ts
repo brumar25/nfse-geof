@@ -1,3 +1,5 @@
+import { cleanTaxId } from './tax-id.ts'
+
 /**
  * Builds the NFS-e Nacional documents (DPS and the cancellation event) as XML in canonical form, which
  * the container signs as is: no whitespace between tags, no self-closing tags, text escaped.
@@ -61,7 +63,7 @@ export interface NationalAddress {
 
 /** A taker in Brazil (`taxId`) or abroad (`abroad`); one of the two. */
 export interface Taker {
-  /** CPF (11 digits) or CNPJ (14 digits). */
+  /** CPF (11 digits) or CNPJ (14 characters, letters allowed in the first 12). */
   taxId?: string
   /** Only for a taker in Brazil; a taker abroad has its address in `abroad`. */
   address?: NationalAddress
@@ -148,6 +150,8 @@ export const NFSE_NS = 'http://www.sped.fazenda.gov.br/nfse'
  * schemas of 8/12/2026). When production moves too, change it here and the 1.02 branches below apply to both.
  */
 const LAYOUT_VERSION: Record<Environment, string> = { production: '1.01', restricted: '1.02' }
+/** Only layout 1.02 takes letters in the CNPJ and in the access key; 1.01 rejects them in the schema. */
+export const acceptsLetters = (environment: Environment): boolean => LAYOUT_VERSION[environment] !== '1.01'
 const APP_VERSION = 'emissor-nfse-1'
 const TAX_ID_CNPJ = '2'
 
@@ -174,7 +178,7 @@ export const brasiliaDate = (date: Date): string => brasiliaDateTime(date).slice
 
 /** "DPS" + city (7) + inscription type (1) + CNPJ (14) + series (5) + number (15). */
 export const dpsId = (issuer: Issuer, series: string, number: number): string =>
-  `DPS${issuer.cityCode}${TAX_ID_CNPJ}${digits(issuer.cnpj)}${series.padStart(5, '0')}${String(number).padStart(15, '0')}`
+  `DPS${issuer.cityCode}${TAX_ID_CNPJ}${cleanTaxId(issuer.cnpj)}${series.padStart(5, '0')}${String(number).padStart(15, '0')}`
 
 const centsToDecimal = (cents: number): string => (cents / 100).toFixed(2)
 
@@ -205,7 +209,7 @@ const nationalAddressXml = (address: NationalAddress): string =>
 
 const takerXml = (taker: Taker): string => {
   const { abroad } = taker
-  const taxId = digits(taker.taxId ?? '')
+  const taxId = cleanTaxId(taker.taxId ?? '')
   return el('toma', [
     abroad
       ? abroad.nif
@@ -288,7 +292,7 @@ export const buildDps = (input: DpsInput): { id: string; xml: string } => {
         ])
       : '',
     el('prest', [
-      el('CNPJ', digits(issuer.cnpj)),
+      el('CNPJ', cleanTaxId(issuer.cnpj)),
       opt('IM', issuer.municipalSubscription),
       el('regTrib', [
         el('opSimpNac', issuer.simplesNacionalOption),
@@ -341,7 +345,7 @@ export const buildCancellation = (input: CancellationInput): string => {
     el('tpAmb', input.environment === 'production' ? '1' : '2'),
     el('verAplic', APP_VERSION),
     el('dhEvento', brasiliaDateTime(input.at)),
-    el('CNPJAutor', digits(input.issuer.cnpj)),
+    el('CNPJAutor', cleanTaxId(input.issuer.cnpj)),
     el('chNFSe', input.accessKey),
     el(`e${CANCELLATION_EVENT}`, [
       el('xDesc', 'Cancelamento de NFS-e'),

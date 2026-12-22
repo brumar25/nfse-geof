@@ -1,5 +1,6 @@
 import type { IbsCbs, NationalAddress, ServiceExport, Taker } from './dps.ts'
 import type { IssueRequest, ReplaceRequest } from './notas.ts'
+import { cleanTaxId, isTaxId, NFSE_KEY } from './tax-id.ts'
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max
 
@@ -25,11 +26,11 @@ const parseTaker = (taker: unknown): Taker | string => {
   if (email !== undefined && typeof email !== 'string') return 'taker.email: a string'
   const contact = { name, ...(phoneDigits ? { phone: phoneDigits } : {}), ...(email ? { email } : {}) }
   if (abroad === undefined) {
-    const taxDigits = typeof taxId === 'string' ? taxId.replace(/\D/g, '') : ''
-    if (taxDigits.length !== 11 && taxDigits.length !== 14) return 'taker.taxId: a CPF or CNPJ (or taker.abroad for a taker outside Brazil)'
-    if (nationalAddress === undefined) return { taxId: taxDigits, ...contact }
+    const cleanId = typeof taxId === 'string' ? cleanTaxId(taxId) : ''
+    if (!isTaxId(cleanId)) return 'taker.taxId: a CPF or CNPJ (or taker.abroad for a taker outside Brazil)'
+    if (nationalAddress === undefined) return { taxId: cleanId, ...contact }
     const parsed = parseNationalAddress(nationalAddress)
-    return typeof parsed === 'string' ? parsed : { taxId: taxDigits, address: parsed, ...contact }
+    return typeof parsed === 'string' ? parsed : { taxId: cleanId, address: parsed, ...contact }
   }
   if (taxId !== undefined) return 'taker: taxId or abroad, not both'
   if (nationalAddress !== undefined) return 'taker.address: only for a taker in Brazil; abroad has its own address'
@@ -111,7 +112,7 @@ const parseReplaces = (value: unknown): ReplaceRequest | string => {
   const { id, accessKey, reasonCode = '99', reason } = (value ?? {}) as Record<string, unknown>
   if ((id === undefined) === (accessKey === undefined)) return 'replaces: id or accessKey, one of the two'
   if (id !== undefined && !isText(id, 200)) return 'replaces.id: a string up to 200 characters'
-  if (accessKey !== undefined && (typeof accessKey !== 'string' || !/^\d{50}$/.test(accessKey))) return 'replaces.accessKey: the 50-digit access key'
+  if (accessKey !== undefined && (typeof accessKey !== 'string' || !NFSE_KEY.test(accessKey))) return 'replaces.accessKey: the 50-character access key'
   if (typeof reasonCode !== 'string' || !REASON_CODES.includes(reasonCode)) return 'replaces.reasonCode: "01" to "05" or "99"'
   if (reason !== undefined && (typeof reason !== 'string' || reason.trim().length < 15 || reason.trim().length > 255)) return 'replaces.reason: 15 to 255 characters'
   if (reasonCode === '99' && reason === undefined) return 'replaces.reason: required with reasonCode "99"'

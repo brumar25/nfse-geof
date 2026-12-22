@@ -9,6 +9,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Admin, EditableVar } from '../app.ts'
 import { configProblems, type IssuerVars } from '../config.ts'
+import { cleanTaxId } from '../tax-id.ts'
 
 export const EDITABLE: readonly EditableVar[] = [
   'ISSUER_CNPJ',
@@ -36,6 +37,10 @@ const writePrivate = (path: string, data: string | Buffer): void => {
   renameSync(`${path}.tmp`, path)
 }
 
+/** An e-CNPJ has "NAME:CNPJ" in the CN; the CNPJ may have letters. */
+const certificateCnpj = (subject: string): string | undefined =>
+  subject.match(/:([0-9A-Z]{12}\d{2})(?![0-9A-Z])/)?.[1] ?? subject.match(/\d{14}/)?.[0]
+
 /** Expiry, subject and CNPJ of a .pfx, read with openssl like container/server.mjs does (-legacy opens RC2/3DES files). */
 export const inspectCertificate = (pfx: Buffer, password: string): { notAfter: Date; subject: string; cnpj?: string } | string => {
   const openssl = (args: string[], input: Buffer | string) =>
@@ -51,7 +56,7 @@ export const inspectCertificate = (pfx: Buffer, password: string): { notAfter: D
   if (!pem.includes('BEGIN CERTIFICATE')) return 'o arquivo não tem um certificado'
   const notAfter = new Date(openssl(['x509', '-noout', '-enddate'], pem).trim().replace('notAfter=', ''))
   const subject = openssl(['x509', '-noout', '-subject', '-nameopt', 'utf8'], pem).trim().replace(/^subject=\s*/, '')
-  return { notAfter, subject, cnpj: subject.match(/\d{14}/)?.[0] }
+  return { notAfter, subject, cnpj: certificateCnpj(subject) }
 }
 
 /**
@@ -93,7 +98,7 @@ export const createAdmin = (dir: string, env: IssuerVars & { API_TOKEN?: string 
       const info = inspectCertificate(pfx, password)
       if (typeof info === 'string') return { error: info }
       if (info.notAfter < new Date()) return { error: `certificado vencido em ${info.notAfter.toLocaleDateString('pt-BR')}` }
-      const cnpj = env.ISSUER_CNPJ.replace(/\D/g, '')
+      const cnpj = cleanTaxId(env.ISSUER_CNPJ)
       if (info.cnpj && cnpj && info.cnpj !== cnpj) return { error: `o certificado é do CNPJ ${info.cnpj}, mas o emissor está configurado para ${cnpj}` }
       writePrivate(certPath, pfx)
       saved.certPassword = password
